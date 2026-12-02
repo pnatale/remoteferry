@@ -43,7 +43,7 @@ On macOS, grant **Screen Recording** and **Accessibility** to RemoteFerry (Syste
 You need a Linux machine with a public IP, Docker, and a DNS name pointing to it.
 
 ```bash
-git clone https://github.com/OWNER/remoteferry.git
+git clone https://github.com/pnatale/remoteferry.git
 cd remoteferry/deploy
 cp .env.example .env        # set RF_DOMAIN and RF_TURN_SECRET (openssl rand -hex 32)
 docker compose up -d

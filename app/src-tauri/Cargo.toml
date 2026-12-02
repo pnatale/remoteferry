@@ -3,6 +3,7 @@ name = "remoteferry"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "RemoteFerry – free, open-source remote desktop"
 
 [build-dependencies]

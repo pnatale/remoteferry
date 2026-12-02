@@ -6,6 +6,7 @@ members = ["crates/proto", "crates/server", "crates/core", "app/src-tauri"]
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
+repository = "https://github.com/pnatale/remoteferry"
 
 
 [profile.release]
