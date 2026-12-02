@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RemoteFerry</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="i18n.js"></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <img src="logo.png" alt="" />
+    <div class="name">RemoteFerry</div>
+    <div class="pill"><span class="dot" id="status-dot"></span><span id="status-text"></span></div>
+    <button class="icon-btn" id="open-settings" data-i18n-title="settings.title" aria-label="Settings">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+
+  <main>
+    <div id="sessions"></div>
+
+    <section class="card">
+      <h2 data-i18n="device.title"></h2>
+      <div class="label" data-i18n="device.id"></div>
+      <div class="row space">
+        <div class="big-id" id="my-id">— — —</div>
+        <button class="btn secondary small" id="copy-id" data-i18n="device.copy"></button>
+      </div>
+      <hr />
+      <div class="label" data-i18n="device.password"></div>
+      <div class="row space">
+        <div class="pw" id="otp">••••••••</div>
+        <div class="row">
+          <button class="btn secondary small" id="toggle-otp" data-i18n="device.show"></button>
+          <button class="btn secondary small" id="new-otp" data-i18n-title="device.new_password" aria-label="New password">↻</button>
+        </div>
+      </div>
+      <p class="hint" data-i18n="device.password_hint"></p>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="remote.title"></h2>
+      <form id="connect-form" class="row">
+        <input class="input id" id="remote-id" inputmode="numeric" autocomplete="off" spellcheck="false" data-i18n-placeholder="remote.placeholder" />
+        <button class="btn" type="submit" data-i18n="remote.connect"></button>
+      </form>
+    </section>
+  </main>
+
+  <!-- Password prompt -->
+  <div class="overlay" id="pw-modal" hidden>
+    <form class="modal" id="pw-form">
+      <h3 id="pw-title"></h3>
+      <input class="input" type="password" id="pw-input" autocomplete="off" data-i18n-placeholder="remote.password_placeholder" />
+      <div class="actions">
+        <button type="button" class="btn secondary" id="pw-cancel" data-i18n="common.cancel"></button>
+        <button type="submit" class="btn" id="pw-ok" data-i18n="remote.connect"></button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Settings -->
+  <div class="panel" id="settings" hidden>
+    <header>
+      <button class="icon-btn" id="close-settings" aria-label="Back">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div class="name" data-i18n="settings.title"></div>
+    </header>
+    <main>
+      <section class="card">
+        <div class="row space">
+          <strong data-i18n="settings.language"></strong>
+          <select class="input" id="lang-select" style="width:auto">
+            <option value="en">English</option>
+            <option value="it">Italiano</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="row space">
+          <strong data-i18n="settings.unattended"></strong>
+          <label class="switch"><input type="checkbox" id="unattended-toggle" /><span></span></label>
+        </div>
+        <p class="hint" data-i18n="settings.unattended_help"></p>
+        <div id="unattended-form" hidden style="margin-top:12px; display:flex; flex-direction:column; gap:8px">
+          <input class="input" type="password" id="perm-pw" autocomplete="new-password" data-i18n-placeholder="settings.unattended_password" />
+          <input class="input" type="password" id="perm-pw2" autocomplete="new-password" data-i18n-placeholder="settings.unattended_password_confirm" />
+          <div class="row" style="justify-content:flex-end">
+            <button class="btn secondary small" id="perm-cancel" data-i18n="common.cancel"></button>
+            <button class="btn small" id="perm-save" data-i18n="common.save"></button>
+          </div>
+        </div>
+        <button class="btn secondary small" id="perm-change" style="margin-top:10px" data-i18n="settings.unattended_change" hidden></button>
+      </section>
+
+      <section class="card">
+        <div class="row space">
+          <strong data-i18n="settings.autostart"></strong>
+          <label class="switch"><input type="checkbox" id="autostart-toggle" /><span></span></label>
+        </div>
+      </section>
+
+      <section class="card" id="perm-card" hidden>
+        <strong data-i18n="settings.permissions"></strong>
+        <div class="row space" style="margin-top:10px">
+          <span data-i18n="settings.perm_screen"></span><span id="perm-screen"></span>
+        </div>
+        <div class="row space" style="margin-top:8px">
+          <span data-i18n="settings.perm_input"></span><span id="perm-input"></span>
+        </div>
+        <p class="hint" data-i18n="settings.perm_help"></p>
+      </section>
+
+      <section class="card">
+        <strong data-i18n="settings.server"></strong>
+        <div class="row" style="margin-top:10px">
+          <input class="input" id="server-url" spellcheck="false" autocomplete="off" />
+          <button class="btn secondary small" id="server-save" data-i18n="common.save"></button>
+        </div>
+        <p class="hint" data-i18n="settings.server_help"></p>
+      </section>
+
+      <div class="row space">
+        <span class="hint" id="version" style="margin:0"></span>
+        <button class="btn secondary small" id="quit" data-i18n="settings.quit"></button>
+      </div>
+    </main>
+  </div>
+
+  <!-- First run -->
+  <div class="welcome" id="welcome" hidden>
+    <img src="logo.png" alt="" />
+    <h1>RemoteFerry</h1>
+    <div id="welcome-lang">
+      <p style="margin-bottom:16px">Choose your language · Scegli la lingua</p>
+      <div class="lang-choice">
+        <button data-lang="en">English</button>
+        <button data-lang="it">Italiano</button>
+      </div>
+    </div>
+    <div id="welcome-perm" hidden>
+      <h1 data-i18n="welcome.permissions_title" style="margin-bottom:12px"></h1>
+      <p data-i18n="welcome.permissions_text" style="margin-bottom:20px"></p>
+      <div class="row" style="justify-content:center">
+        <button class="btn secondary" id="welcome-later" style="color:#fff" data-i18n="welcome.later"></button>
+        <button class="btn" id="welcome-grant" data-i18n="welcome.grant"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+</body>
+</html>

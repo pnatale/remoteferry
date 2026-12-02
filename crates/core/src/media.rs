@@ -130,6 +130,11 @@ fn run(
     force_keyframe: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
 ) -> Result<(), String> {
+    // Development aid: RF_TEST_PATTERN=1 streams a synthetic moving image
+    // instead of the screen (no OS permission needed).
+    if std::env::var("RF_TEST_PATTERN").is_ok() {
+        return run_pattern(track, rt, force_keyframe, stop);
+    }
     let xmon = monitors::find(&monitor).ok_or("monitor not found")?;
     #[allow(unused_mut)]
     let mut opts = xcap::VideoRecorderOptions::default()
@@ -195,5 +200,50 @@ fn run(
         }
     }
     let _ = recorder.stop();
+    Ok(())
+}
+
+fn run_pattern(
+    track: Arc<TrackLocalStaticSample>,
+    rt: tokio::runtime::Handle,
+    force_keyframe: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+) -> Result<(), String> {
+    let (w, h) = (1280u32, 720u32);
+    let mut enc = make_encoder(w, h)?;
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    let interval = Duration::from_millis(1000 / FPS as u64);
+    let mut n = 0u32;
+    while !stop.load(Ordering::Relaxed) {
+        for y in 0..h {
+            for x in 0..w {
+                let i = ((y * w + x) * 4) as usize;
+                rgba[i] = ((x + n * 4) % 256) as u8;
+                rgba[i + 1] = ((y + n * 2) % 256) as u8;
+                rgba[i + 2] = 160;
+                rgba[i + 3] = 255;
+            }
+        }
+        let bx = (n * 8) % (w - 120);
+        for y in 300..420 {
+            for x in bx..bx + 120 {
+                let i = ((y * w + x) * 4) as usize;
+                rgba[i..i + 4].copy_from_slice(&[255, 122, 61, 255]);
+            }
+        }
+        let yuv = YUVBuffer::from_rgb_source(RgbaSliceU8::new(&rgba, (w as usize, h as usize)));
+        if force_keyframe.swap(false, Ordering::Relaxed) {
+            enc.force_intra_frame();
+        }
+        let data = enc.encode(&yuv).map_err(|e| e.to_string())?.to_vec();
+        if !data.is_empty() {
+            let sample = Sample { data: Bytes::from(data), duration: interval, ..Default::default() };
+            if rt.block_on(track.write_sample(&sample)).is_err() {
+                break;
+            }
+        }
+        n += 1;
+        std::thread::sleep(interval);
+    }
     Ok(())
 }

@@ -26,7 +26,6 @@ pub(crate) async fn run(
     match result {
         Ok(reason) => shared.emit(CoreEvent::ViewerClosed { session, reason }),
         Err((reason, retry_after_secs)) => shared.emit(CoreEvent::ViewerFailed {
-            session: Some(session),
             target,
             reason,
             retry_after_secs,

@@ -1,0 +1,98 @@
+<p align="center">
+  <img src="assets/logo.svg" width="96" alt="RemoteFerry logo" />
+</p>
+
+<h1 align="center">RemoteFerry</h1>
+<p align="center"><b>Free, open-source remote desktop for Windows and macOS.</b><br/>
+No session limits, no time limits, no accounts. Run your own server in five minutes.</p>
+
+---
+
+## Features (v0.1)
+
+- **ID + password**: every device gets a permanent 9-digit ID and a one-time password.
+- **See and control** a remote computer: mouse, keyboard (any layout), scroll.
+- **Unattended access**: a permanent password lets you connect when nobody is in front of the computer; the app starts automatically at login.
+- **Multiple monitors**: switch between the remote screens from the toolbar.
+- **English and Italian**, chosen on first start (more languages welcome).
+- **Self-hosted**: one `docker compose up` gives you the rendezvous server, the TURN relay and TLS.
+
+## Security
+
+RemoteFerry is designed so that **the server cannot see or take over your sessions**.
+
+| Layer | How |
+|---|---|
+| Device identity | Each install has an Ed25519 key; the server binds the ID to that key, so IDs cannot be hijacked. |
+| Password check | Argon2id + SPAKE2 (a password-authenticated key exchange). The password never leaves the viewer, the host only stores an Argon2 verifier, and an eavesdropper (server included) cannot run an offline dictionary attack. |
+| Session setup | After the key exchange, the WebRTC offer/answer travel in a ChaCha20-Poly1305 channel. This pins the DTLS fingerprints to the authenticated session: no man in the middle. |
+| Media and input | WebRTC (DTLS-SRTP and SCTP over DTLS), end-to-end encrypted, peer-to-peer when possible, otherwise through your own TURN relay. |
+| Brute force | Per-viewer exponential lockout after 3 wrong passwords, a global lockout after 20 failures in 10 minutes, plus server-side rate limits. |
+| Visibility | When someone connects with the one-time password, the window comes to the front with a banner and a **Disconnect** button. |
+
+Found a vulnerability? Please read [SECURITY.md](SECURITY.md).
+
+## Download
+
+Installers for Windows (`.msi` / `.exe`) and macOS (`.dmg`, Apple Silicon and Intel) are published on the [Releases](../../releases) page.
+
+On macOS, grant **Screen Recording** and **Accessibility** to RemoteFerry (System Settings → Privacy & Security) so the Mac can be controlled.
+
+## Run your own server
+
+You need a Linux machine with a public IP, Docker, and a DNS name pointing to it.
+
+```bash
+git clone https://github.com/OWNER/remoteferry.git
+cd remoteferry/deploy
+cp .env.example .env        # set RF_DOMAIN and RF_TURN_SECRET (openssl rand -hex 32)
+docker compose up -d
+```
+
+Open these ports: TCP 80, 443 (WebSocket over TLS), TCP+UDP 3478 (STUN/TURN) and UDP 49160-49200 (TURN relay).
+
+Then in the app go to **Settings → Server** and enter `wss://your-domain/ws`, or build the app with your server baked in:
+
+```bash
+RF_DEFAULT_SERVER=wss://your-domain/ws npm run build --prefix app
+```
+
+## Build from source
+
+Requirements: Rust (stable), Node.js 20+, and on Windows the MSVC build tools; on macOS Xcode command-line tools.
+
+```bash
+npm install --prefix app
+npm run dev --prefix app            # run the app
+cargo run -p rf-server              # run a local server on :21118
+RF_SERVER=ws://127.0.0.1:21118/ws npm run dev --prefix app
+cargo test                          # tests
+```
+
+## Architecture
+
+```
+crates/proto   Protocol messages and cryptography (shared)
+crates/server  Rendezvous server: ID registry, relay of the encrypted handshake, TURN credentials
+crates/core    Client engine: signaling, host sessions (capture, H.264, WebRTC, input), viewer handshake
+app/           Desktop app (Tauri): UI, settings, viewer window (the browser engine decodes the video)
+deploy/        Docker Compose for the server stack
+website/       Landing page
+```
+
+The host captures the screen (ScreenCaptureKit on macOS, DXGI on Windows), encodes it with OpenH264 and sends it over WebRTC. The viewer window plays the stream with the system web engine and sends input back over a WebRTC data channel.
+
+## Known limitations (v0.1)
+
+- Windows: the lock screen, the login screen and UAC prompts cannot be controlled yet (this needs a Windows service, planned).
+- No clipboard sync, file transfer or chat yet.
+- Elevated (administrator) windows on Windows only accept input if RemoteFerry also runs elevated.
+- OpenH264 is compiled from source; see the [OpenH264 license notes](https://www.openh264.org/BINARY_LICENSE.txt) about H.264 patents. Hardware encoders are planned.
+
+## Contributing
+
+Pull requests are welcome. Please run `cargo test` and keep the UI strings in `app/ui/i18n.js` translated in every language.
+
+## License
+
+[Apache License 2.0](LICENSE).

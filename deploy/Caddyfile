@@ -1,0 +1,5 @@
+{$RF_DOMAIN} {
+	reverse_proxy /ws rf-server:21118
+	reverse_proxy /health rf-server:21118
+	respond "RemoteFerry server" 200
+}

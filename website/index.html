@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RemoteFerry – Free, open-source remote desktop</title>
+  <meta name="description" content="Free, open-source remote desktop for Windows and macOS. No limits, end-to-end encrypted, self-hostable." />
+  <link rel="icon" href="favicon.png" />
+  <meta property="og:title" content="RemoteFerry – Free, open-source remote desktop" />
+  <meta property="og:image" content="logo-512.png" />
+  <style>
+    :root { --navy:#0b2540; --navy2:#12355a; --orange:#ff7a3d; --text:#13202e; --muted:#5f6f82; --bg:#f6f8fb; --border:#e1e7ee; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif; color:var(--text); background:#fff; line-height:1.55; }
+    a { color:inherit; }
+    .wrap { max-width:1080px; margin:0 auto; padding:0 24px; }
+    nav { display:flex; align-items:center; gap:12px; padding:18px 0; }
+    nav img { width:34px; height:34px; }
+    nav .brand { font-weight:800; font-size:19px; flex:1; }
+    nav a.link { text-decoration:none; color:#c7d3e0; font-size:15px; margin-left:18px; }
+    nav a.link:hover { color:#fff; }
+    .lang { margin-left:18px; background:rgba(255,255,255,.1); border:0; color:#fff; border-radius:8px; padding:6px 10px; font:inherit; font-size:14px; cursor:pointer; }
+    .hero { background:var(--navy); color:#fff; padding-bottom:90px; }
+    .hero-grid { display:grid; grid-template-columns:1.2fr .8fr; gap:40px; align-items:center; padding-top:50px; }
+    .hero h1 { font-size:52px; line-height:1.08; margin:0 0 18px; letter-spacing:-.02em; }
+    .hero h1 em { font-style:normal; color:var(--orange); }
+    .hero p.lead { font-size:20px; color:#c7d3e0; margin:0 0 30px; max-width:560px; }
+    .btns { display:flex; flex-wrap:wrap; gap:12px; }
+    .btn { display:inline-flex; align-items:center; gap:10px; text-decoration:none; font-weight:700; border-radius:12px; padding:14px 20px; font-size:16px; }
+    .btn.primary { background:var(--orange); color:#fff; }
+    .btn.primary:hover { background:#e8622a; }
+    .btn.ghost { border:1.5px solid rgba(255,255,255,.3); color:#fff; }
+    .btn.ghost:hover { border-color:#fff; }
+    .hero .note { margin-top:16px; font-size:14px; color:#93a3b8; }
+    .hero-art { display:flex; justify-content:center; }
+    .hero-art img { width:100%; max-width:340px; filter:drop-shadow(0 30px 60px rgba(0,0,0,.35)); }
+    section { padding:80px 0; }
+    section h2 { font-size:34px; margin:0 0 12px; letter-spacing:-.01em; }
+    section p.sub { color:var(--muted); font-size:18px; margin:0 0 40px; max-width:640px; }
+    .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; }
+    .card { border:1px solid var(--border); border-radius:16px; padding:24px; background:#fff; }
+    .card .ico { width:44px; height:44px; border-radius:12px; background:#fff1ea; color:var(--orange); display:flex; align-items:center; justify-content:center; font-size:22px; margin-bottom:14px; }
+    .card h3 { margin:0 0 8px; font-size:18px; }
+    .card p { margin:0; color:var(--muted); font-size:15px; }
+    .alt { background:var(--bg); }
+    .sec-list { display:grid; grid-template-columns:repeat(2,1fr); gap:16px 40px; }
+    .sec-list div { padding-left:28px; position:relative; }
+    .sec-list div::before { content:"✓"; position:absolute; left:0; top:0; color:var(--orange); font-weight:800; }
+    .sec-list b { display:block; }
+    .sec-list span { color:var(--muted); font-size:15px; }
+    .compare { width:100%; border-collapse:collapse; margin-top:10px; font-size:16px; }
+    .compare th, .compare td { padding:14px 16px; border-bottom:1px solid var(--border); text-align:left; }
+    .compare th:not(:first-child), .compare td:not(:first-child) { text-align:center; }
+    .compare th { color:var(--muted); font-weight:600; font-size:14px; }
+    .yes { color:#1fa971; font-weight:800; } .no { color:#c2cad4; }
+    pre { background:var(--navy); color:#e6edf5; border-radius:14px; padding:22px; overflow:auto; font-size:14px; line-height:1.6; }
+    pre .c { color:#7f93ab; }
+    .steps { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; counter-reset:s; }
+    .steps div { counter-increment:s; }
+    .steps div::before { content:counter(s); display:inline-flex; width:34px; height:34px; border-radius:50%; background:var(--navy); color:#fff; align-items:center; justify-content:center; font-weight:800; margin-bottom:12px; }
+    .steps h3 { margin:0 0 6px; font-size:18px; }
+    .steps p { margin:0; color:var(--muted); font-size:15px; }
+    footer { background:var(--navy); color:#93a3b8; padding:36px 0; font-size:14px; }
+    footer .wrap { display:flex; flex-wrap:wrap; gap:16px; justify-content:space-between; align-items:center; }
+    footer a { color:#c7d3e0; text-decoration:none; margin-left:18px; }
+    @media (max-width: 860px) {
+      .hero-grid, .grid, .steps, .sec-list { grid-template-columns:1fr; }
+      .hero h1 { font-size:38px; }
+      .hero-art { display:none; }
+      nav a.link { display:none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <div class="wrap">
+      <nav>
+        <img src="logo.svg" alt="" />
+        <div class="brand">RemoteFerry</div>
+        <a class="link" href="#features" data-t="nav.features"></a>
+        <a class="link" href="#security" data-t="nav.security"></a>
+        <a class="link" href="#selfhost" data-t="nav.selfhost"></a>
+        <a class="link gh" href="#" data-t="nav.github"></a>
+        <button class="lang" id="lang-toggle" aria-label="Language"></button>
+      </nav>
+      <div class="hero-grid">
+        <div>
+          <h1 data-t-html="hero.title"></h1>
+          <p class="lead" data-t="hero.lead"></p>
+          <div class="btns">
+            <a class="btn primary dl" href="#" data-os="win"><span data-t="hero.win"></span></a>
+            <a class="btn primary dl" href="#" data-os="mac"><span data-t="hero.mac"></span></a>
+            <a class="btn ghost gh" href="#" data-t="hero.source"></a>
+          </div>
+          <p class="note" data-t="hero.note"></p>
+        </div>
+        <div class="hero-art"><img src="logo.svg" alt="RemoteFerry" /></div>
+      </div>
+    </div>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <h2 data-t="feat.title"></h2>
+      <p class="sub" data-t="feat.sub"></p>
+      <div class="grid">
+        <div class="card"><div class="ico">∞</div><h3 data-t="feat.1.t"></h3><p data-t="feat.1.d"></p></div>
+        <div class="card"><div class="ico">#</div><h3 data-t="feat.2.t"></h3><p data-t="feat.2.d"></p></div>
+        <div class="card"><div class="ico">☾</div><h3 data-t="feat.3.t"></h3><p data-t="feat.3.d"></p></div>
+        <div class="card"><div class="ico">▭▭</div><h3 data-t="feat.4.t"></h3><p data-t="feat.4.d"></p></div>
+        <div class="card"><div class="ico">⌘</div><h3 data-t="feat.5.t"></h3><p data-t="feat.5.d"></p></div>
+        <div class="card"><div class="ico">⇄</div><h3 data-t="feat.6.t"></h3><p data-t="feat.6.d"></p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt">
+    <div class="wrap">
+      <h2 data-t="how.title"></h2>
+      <p class="sub" data-t="how.sub"></p>
+      <div class="steps">
+        <div><h3 data-t="how.1.t"></h3><p data-t="how.1.d"></p></div>
+        <div><h3 data-t="how.2.t"></h3><p data-t="how.2.d"></p></div>
+        <div><h3 data-t="how.3.t"></h3><p data-t="how.3.d"></p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="security">
+    <div class="wrap">
+      <h2 data-t="sec.title"></h2>
+      <p class="sub" data-t="sec.sub"></p>
+      <div class="sec-list">
+        <div><b data-t="sec.1.t"></b><span data-t="sec.1.d"></span></div>
+        <div><b data-t="sec.2.t"></b><span data-t="sec.2.d"></span></div>
+        <div><b data-t="sec.3.t"></b><span data-t="sec.3.d"></span></div>
+        <div><b data-t="sec.4.t"></b><span data-t="sec.4.d"></span></div>
+        <div><b data-t="sec.5.t"></b><span data-t="sec.5.d"></span></div>
+        <div><b data-t="sec.6.t"></b><span data-t="sec.6.d"></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt">
+    <div class="wrap">
+      <h2 data-t="cmp.title"></h2>
+      <table class="compare">
+        <thead><tr><th></th><th>RemoteFerry</th><th data-t="cmp.typical"></th></tr></thead>
+        <tbody>
+          <tr><td data-t="cmp.1"></td><td class="yes">✓</td><td class="no">—</td></tr>
+          <tr><td data-t="cmp.2"></td><td class="yes">✓</td><td class="no">—</td></tr>
+          <tr><td data-t="cmp.3"></td><td class="yes">✓</td><td class="no">—</td></tr>
+          <tr><td data-t="cmp.4"></td><td class="yes">✓</td><td class="no">—</td></tr>
+          <tr><td data-t="cmp.5"></td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="selfhost">
+    <div class="wrap">
+      <h2 data-t="self.title"></h2>
+      <p class="sub" data-t="self.sub"></p>
+<pre><span class="c"># 1. <span data-t="self.c1"></span></span>
+git clone <span class="repo-url">https://github.com/OWNER/remoteferry</span>.git
+cd remoteferry/deploy
+
+<span class="c"># 2. <span data-t="self.c2"></span></span>
+cp .env.example .env
+
+<span class="c"># 3. <span data-t="self.c3"></span></span>
+docker compose up -d</pre>
+      <p class="sub" style="margin-top:18px" data-t="self.ports"></p>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <div>© 2026 RemoteFerry · Apache-2.0</div>
+      <div><a class="gh" href="#">GitHub</a><a class="gh-sec" href="#" data-t="foot.security"></a></div>
+    </div>
+  </footer>
+
+  <script>
+    // Set this once the repository exists.
+    const REPO = "OWNER/remoteferry";
+    const T = {
+      en: {
+        "nav.features": "Features", "nav.security": "Security", "nav.selfhost": "Self-hosting", "nav.github": "GitHub",
+        "hero.title": "Remote desktop.<br><em>No limits.</em> No fees.",
+        "hero.lead": "RemoteFerry is a free, open-source alternative for supporting customers and reaching your own computers. End-to-end encrypted, on your own server.",
+        "hero.win": "Download for Windows", "hero.mac": "Download for macOS", "hero.source": "View source",
+        "hero.note": "Windows 10/11 · macOS 12.3+ (Apple Silicon and Intel) · English and Italian",
+        "feat.title": "Everything you need, nothing you pay for",
+        "feat.sub": "Built for IT consultants and support teams who are tired of session limits and commercial-use warnings.",
+        "feat.1.t": "Unlimited sessions", "feat.1.d": "No time limits, no device limits, no “commercial use detected” pop-ups. Ever.",
+        "feat.2.t": "ID and password", "feat.2.d": "Every computer gets a permanent 9-digit ID and a fresh one-time password.",
+        "feat.3.t": "Unattended access", "feat.3.d": "Set a permanent password and reach the computer any time, even when nobody is there.",
+        "feat.4.t": "Multiple monitors", "feat.4.d": "Switch between the remote screens with one click.",
+        "feat.5.t": "Any keyboard layout", "feat.5.d": "Keys are sent by position, so Italian, US or any layout just works. Cmd→Ctrl when a Mac controls a PC.",
+        "feat.6.t": "Windows ⇄ Mac", "feat.6.d": "Control a Mac from Windows and the other way round with the same app.",
+        "how.title": "Connected in three steps", "how.sub": "No account, no sign-up.",
+        "how.1.t": "Install", "how.1.d": "Download and open RemoteFerry on both computers. Choose English or Italian.",
+        "how.2.t": "Share ID and password", "how.2.d": "The person who needs help reads you their ID and one-time password.",
+        "how.3.t": "Connect", "how.3.d": "Type the ID, then the password. You see their screen and control it, encrypted end to end.",
+        "sec.title": "Secure by design", "sec.sub": "Even the server that connects you cannot see your screen or log in in your place.",
+        "sec.1.t": "End-to-end encryption", "sec.1.d": "Screen and input travel over WebRTC (DTLS-SRTP), peer-to-peer whenever possible.",
+        "sec.2.t": "Password never sent", "sec.2.d": "Argon2id + SPAKE2 key exchange: the password never leaves your computer and cannot be guessed offline.",
+        "sec.3.t": "No man in the middle", "sec.3.d": "The connection is bound to the password check, so not even the server can intercept it.",
+        "sec.4.t": "Brute-force protection", "sec.4.d": "Growing lockouts after wrong passwords, plus rate limits on the server.",
+        "sec.5.t": "Always visible", "sec.5.d": "The person in front of the screen sees who is connected and can disconnect at any time.",
+        "sec.6.t": "Open source", "sec.6.d": "Apache-2.0 licensed. Read the code, audit it, build it yourself.",
+        "cmp.title": "Why RemoteFerry", "cmp.typical": "Typical free plans",
+        "cmp.1": "Unlimited commercial use", "cmp.2": "No session time limits", "cmp.3": "Your own server, your data",
+        "cmp.4": "Open source", "cmp.5": "Windows and macOS",
+        "self.title": "Run your own server", "self.sub": "A small Linux VPS with Docker is enough. Five minutes, three commands.",
+        "self.c1": "Get the code", "self.c2": "Set your domain and a secret", "self.c3": "Start server, TURN relay and HTTPS",
+        "self.ports": "Open TCP 80/443, TCP+UDP 3478 and UDP 49160–49200, then point the app to wss://your-domain/ws.",
+        "foot.security": "Report a vulnerability"
+      },
+      it: {
+        "nav.features": "Funzioni", "nav.security": "Sicurezza", "nav.selfhost": "Server proprio", "nav.github": "GitHub",
+        "hero.title": "Desktop remoto.<br><em>Senza limiti.</em> Senza costi.",
+        "hero.lead": "RemoteFerry è un'alternativa gratuita e open source per assistere i clienti e raggiungere i tuoi computer. Cifrato end-to-end, sul tuo server.",
+        "hero.win": "Scarica per Windows", "hero.mac": "Scarica per macOS", "hero.source": "Codice sorgente",
+        "hero.note": "Windows 10/11 · macOS 12.3+ (Apple Silicon e Intel) · Italiano e inglese",
+        "feat.title": "Tutto quello che serve, niente da pagare",
+        "feat.sub": "Pensato per consulenti IT e team di assistenza stanchi di limiti di sessione e avvisi di uso commerciale.",
+        "feat.1.t": "Sessioni illimitate", "feat.1.d": "Nessun limite di tempo o di dispositivi, nessun avviso di “uso commerciale rilevato”. Mai.",
+        "feat.2.t": "ID e password", "feat.2.d": "Ogni computer ha un ID permanente di 9 cifre e una password monouso sempre nuova.",
+        "feat.3.t": "Accesso non presidiato", "feat.3.d": "Imposta una password permanente e raggiungi il computer quando vuoi, anche senza nessuno davanti.",
+        "feat.4.t": "Più monitor", "feat.4.d": "Passa da uno schermo remoto all'altro con un clic.",
+        "feat.5.t": "Qualsiasi tastiera", "feat.5.d": "I tasti viaggiano per posizione: italiana, americana o qualsiasi layout funziona. Cmd→Ctrl quando un Mac controlla un PC.",
+        "feat.6.t": "Windows ⇄ Mac", "feat.6.d": "Controlla un Mac da Windows e viceversa, con la stessa app.",
+        "how.title": "Connessi in tre passaggi", "how.sub": "Nessun account, nessuna registrazione.",
+        "how.1.t": "Installa", "how.1.d": "Scarica e apri RemoteFerry su entrambi i computer. Scegli italiano o inglese.",
+        "how.2.t": "Comunica ID e password", "how.2.d": "Chi ha bisogno di aiuto ti legge il suo ID e la password monouso.",
+        "how.3.t": "Connettiti", "how.3.d": "Scrivi l'ID e poi la password. Vedi e controlli lo schermo, con cifratura end-to-end.",
+        "sec.title": "Sicuro per progettazione", "sec.sub": "Nemmeno il server che vi mette in contatto può vedere lo schermo o entrare al posto tuo.",
+        "sec.1.t": "Cifratura end-to-end", "sec.1.d": "Schermo e comandi viaggiano su WebRTC (DTLS-SRTP), direttamente tra i due PC quando possibile.",
+        "sec.2.t": "La password non viene mai inviata", "sec.2.d": "Scambio di chiavi Argon2id + SPAKE2: la password non lascia il tuo computer e non si può indovinare offline.",
+        "sec.3.t": "Nessun intermediario", "sec.3.d": "La connessione è legata alla verifica della password: nemmeno il server può intercettarla.",
+        "sec.4.t": "Protezione dai tentativi", "sec.4.d": "Blocchi crescenti dopo password errate, più limiti di frequenza sul server.",
+        "sec.5.t": "Sempre visibile", "sec.5.d": "Chi è davanti allo schermo vede chi è connesso e può disconnetterlo in qualsiasi momento.",
+        "sec.6.t": "Open source", "sec.6.d": "Licenza Apache-2.0. Leggi il codice, verificalo, compilalo da te.",
+        "cmp.title": "Perché RemoteFerry", "cmp.typical": "Piani gratuiti tipici",
+        "cmp.1": "Uso commerciale illimitato", "cmp.2": "Nessun limite di durata", "cmp.3": "Il tuo server, i tuoi dati",
+        "cmp.4": "Open source", "cmp.5": "Windows e macOS",
+        "self.title": "Usa il tuo server", "self.sub": "Basta un piccolo VPS Linux con Docker. Cinque minuti, tre comandi.",
+        "self.c1": "Scarica il codice", "self.c2": "Imposta dominio e chiave segreta", "self.c3": "Avvia server, relay TURN e HTTPS",
+        "self.ports": "Apri TCP 80/443, TCP+UDP 3478 e UDP 49160–49200, poi indica all'app wss://tuo-dominio/ws.",
+        "foot.security": "Segnala una vulnerabilità"
+      }
+    };
+    const saved = localStorage.getItem("rf-lang");
+    let lang = saved || ((navigator.language || "en").toLowerCase().startsWith("it") ? "it" : "en");
+    function apply() {
+      const d = T[lang];
+      document.documentElement.lang = lang;
+      document.querySelectorAll("[data-t]").forEach(el => el.textContent = d[el.dataset.t] ?? el.dataset.t);
+      document.querySelectorAll("[data-t-html]").forEach(el => el.innerHTML = d[el.dataset.tHtml]);
+      document.getElementById("lang-toggle").textContent = lang === "it" ? "English" : "Italiano";
+    }
+    document.getElementById("lang-toggle").onclick = () => {
+      lang = lang === "it" ? "en" : "it";
+      localStorage.setItem("rf-lang", lang);
+      apply();
+    };
+    const gh = `https://github.com/${REPO}`;
+    document.querySelectorAll(".gh").forEach(a => a.href = gh);
+    document.querySelectorAll(".gh-sec").forEach(a => a.href = `${gh}/security`);
+    document.querySelectorAll(".dl").forEach(a => a.href = `${gh}/releases/latest`);
+    document.querySelectorAll(".repo-url").forEach(s => s.textContent = gh);
+    apply();
+  </script>
+</body>
+</html>

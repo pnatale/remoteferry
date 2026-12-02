@@ -1,0 +1,376 @@
+// Hide the console window on Windows release builds.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod settings;
+
+use rf_core::{permissions, signaling::Status, CoreEvent, Engine, PasswordVerifier};
+use serde::Serialize;
+use settings::Store;
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+};
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+    AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+
+#[derive(Clone, Serialize)]
+struct HostSessionView {
+    session: String,
+    from: String,
+    unattended: bool,
+}
+
+#[derive(Clone, Serialize)]
+struct OfferView {
+    target: String,
+    sdp: String,
+    host_name: String,
+    host_os: String,
+    ice: serde_json::Value,
+}
+
+struct AppState {
+    engine: Engine,
+    store: Mutex<Store>,
+    host_sessions: Mutex<Vec<HostSessionView>>,
+    offers: Mutex<HashMap<String, OfferView>>,
+}
+
+#[derive(Serialize)]
+struct StateView {
+    first_run: bool,
+    language: String,
+    status: String,
+    status_detail: Option<String>,
+    id: Option<String>,
+    one_time_password: String,
+    unattended: bool,
+    has_permanent_password: bool,
+    autostart: bool,
+    server_url: String,
+    default_server_url: String,
+    os: String,
+    permissions: permissions::Permissions,
+    host_sessions: Vec<HostSessionView>,
+    version: String,
+}
+
+// ---------------------------------------------------------------- commands --
+
+#[tauri::command]
+fn get_state(app: AppHandle, state: State<AppState>) -> StateView {
+    let store = state.store.lock().unwrap();
+    let (status, id, detail) = match state.engine.status() {
+        Status::Connecting => ("connecting", None, None),
+        Status::Online { id, .. } => ("online", Some(rf_core::format_id(id)), None),
+        Status::Offline { reason } => ("offline", None, Some(reason)),
+    };
+    StateView {
+        first_run: store.data.language.is_none(),
+        language: store.data.language.clone().unwrap_or_else(|| "en".into()),
+        status: status.into(),
+        status_detail: detail,
+        id,
+        one_time_password: state.engine.one_time_password(),
+        unattended: store.data.unattended,
+        has_permanent_password: store.data.permanent_verifier.is_some(),
+        autostart: app.autolaunch().is_enabled().unwrap_or(false),
+        server_url: store.data.server_url.clone().unwrap_or_default(),
+        default_server_url: settings::DEFAULT_SERVER.into(),
+        os: std::env::consts::OS.into(),
+        permissions: permissions::check(),
+        host_sessions: state.host_sessions.lock().unwrap().clone(),
+        version: env!("CARGO_PKG_VERSION").into(),
+    }
+}
+
+#[tauri::command]
+fn set_language(state: State<AppState>, language: String) -> Result<(), String> {
+    if !["en", "it"].contains(&language.as_str()) {
+        return Err("unsupported language".into());
+    }
+    let mut store = state.store.lock().unwrap();
+    store.data.language = Some(language);
+    store.save();
+    Ok(())
+}
+
+#[tauri::command]
+fn regenerate_password(state: State<AppState>) -> String {
+    state.engine.regenerate_one_time()
+}
+
+/// Enable/disable unattended access. A new password is optional when one is
+/// already set.
+#[tauri::command]
+async fn set_unattended(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+    password: Option<String>,
+) -> Result<(), String> {
+    let verifier = match password.filter(|p| !p.is_empty()) {
+        Some(p) => {
+            if p.chars().count() < 10 {
+                return Err("password_too_short".into());
+            }
+            // Argon2 is slow on purpose: run it off the UI thread.
+            Some(tauri::async_runtime::spawn_blocking(move || PasswordVerifier::new(&p)).await.map_err(|e| e.to_string())?)
+        }
+        None => None,
+    };
+    let permanent = {
+        let mut store = state.store.lock().unwrap();
+        if let Some(v) = verifier {
+            store.data.permanent_verifier = Some(v.to_b64());
+        }
+        if enabled && store.data.permanent_verifier.is_none() {
+            return Err("password_required".into());
+        }
+        store.data.unattended = enabled;
+        store.save();
+        store.permanent()
+    };
+    state.engine.set_permanent(permanent);
+    // Unattended access only makes sense if the app runs after a reboot.
+    if enabled {
+        let _ = app.autolaunch().enable();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let al = app.autolaunch();
+    if enabled { al.enable() } else { al.disable() }.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_server(app: AppHandle, state: State<AppState>, url: String) -> Result<(), String> {
+    let url = url.trim().to_string();
+    if !url.is_empty() && !(url.starts_with("wss://") || url.starts_with("ws://")) {
+        return Err("invalid_server".into());
+    }
+    {
+        let mut store = state.store.lock().unwrap();
+        store.data.server_url = if url.is_empty() { None } else { Some(url) };
+        store.save();
+    }
+    app.restart();
+}
+
+#[tauri::command]
+fn connect(state: State<AppState>, id: String, password: String) -> Result<(), String> {
+    let target = rf_core::parse_id(&id).ok_or("invalid_id")?;
+    if password.is_empty() {
+        return Err("password_required".into());
+    }
+    state.engine.connect(target, password);
+    Ok(())
+}
+
+#[tauri::command]
+fn viewer_offer(state: State<AppState>, session: String) -> Option<OfferView> {
+    state.offers.lock().unwrap().remove(&session)
+}
+
+#[tauri::command]
+async fn viewer_answer(state: State<'_, AppState>, session: String, sdp: String) -> Result<(), String> {
+    let s: u64 = session.parse().map_err(|_| "bad session")?;
+    state.engine.answer(s, sdp).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn close_session(state: State<'_, AppState>, session: String) -> Result<(), String> {
+    let s: u64 = session.parse().map_err(|_| "bad session")?;
+    state.engine.close(s).await;
+    Ok(())
+}
+
+#[tauri::command]
+fn request_permissions() {
+    permissions::request();
+}
+
+#[tauri::command]
+fn quit(app: AppHandle) {
+    app.exit(0);
+}
+
+// ------------------------------------------------------------------ events --
+
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+fn open_viewer(app: &AppHandle, session: &str, title: &str) {
+    let label = format!("viewer-{session}");
+    let url = WebviewUrl::App(format!("viewer.html?session={session}").into());
+    if let Err(e) = WebviewWindowBuilder::new(app, &label, url)
+        .title(title)
+        .inner_size(1280.0, 800.0)
+        .min_inner_size(640.0, 400.0)
+        .build()
+    {
+        tracing::warn!("cannot open viewer window: {e}");
+    }
+}
+
+fn handle_event(app: &AppHandle, ev: CoreEvent) {
+    let state = app.state::<AppState>();
+    match &ev {
+        CoreEvent::HostSessionStarted { session, from, unattended } => {
+            state.host_sessions.lock().unwrap().push(HostSessionView {
+                session: session.to_string(),
+                from: rf_core::format_id(*from),
+                unattended: *unattended,
+            });
+            // Someone in front of the screen must see that they are being controlled.
+            if !*unattended {
+                show_main(app);
+            }
+        }
+        CoreEvent::HostSessionEnded { session, .. } => {
+            let s = session.to_string();
+            state.host_sessions.lock().unwrap().retain(|h| h.session != s);
+        }
+        CoreEvent::ViewerOffer { session, target, sdp, host_name, host_os, ice } => {
+            let s = session.to_string();
+            state.offers.lock().unwrap().insert(
+                s.clone(),
+                OfferView {
+                    target: rf_core::format_id(*target),
+                    sdp: sdp.clone(),
+                    host_name: host_name.clone(),
+                    host_os: host_os.clone(),
+                    ice: serde_json::to_value(ice).unwrap_or_default(),
+                },
+            );
+            open_viewer(app, &s, &format!("{} – {}", rf_core::format_id(*target), host_name));
+        }
+        _ => {}
+    }
+    let _ = app.emit("core", &ev);
+}
+
+// -------------------------------------------------------------------- main --
+
+fn main() {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "info,webrtc=warn,webrtc_ice=warn,webrtc_dtls=warn".into()),
+        )
+        .init();
+
+    let start_hidden = std::env::args().any(|a| a == "--hidden");
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            let dir = app.path().app_config_dir()?;
+            let store = Store::load(&dir);
+            let key = store.device_key().expect("device key");
+            let host_name = hostname::get().map(|h| h.to_string_lossy().into_owned()).unwrap_or_default();
+            let (engine, mut events) = tauri::async_runtime::block_on(async {
+                Engine::start(store.server_url(), key, store.permanent(), host_name)
+            });
+            app.manage(AppState {
+                engine,
+                store: Mutex::new(store),
+                host_sessions: Mutex::new(Vec::new()),
+                offers: Mutex::new(HashMap::new()),
+            });
+            tauri::async_runtime::spawn(async move {
+                while let Some(ev) = events.recv().await {
+                    handle_event(&handle, ev);
+                }
+            });
+
+            // Tray: the app keeps running (and reachable) when the window is closed.
+            let show = MenuItem::with_id(app, "show", "Open RemoteFerry", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show, &quit])?;
+            TrayIconBuilder::new()
+                .icon(app.default_window_icon().cloned().expect("icon"))
+                .tooltip("RemoteFerry")
+                .menu(&menu)
+                .on_menu_event(|app, e| match e.id.as_ref() {
+                    "show" => show_main(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .build(app)?;
+
+            if !start_hidden {
+                show_main(app.handle());
+            }
+
+            // Development aid: RF_TEST_CONNECT="123456789:password" connects on start.
+            #[cfg(debug_assertions)]
+            if let Ok(spec) = std::env::var("RF_TEST_CONNECT") {
+                if let Some((id, pw)) = spec.split_once(':') {
+                    let engine = app.state::<AppState>().engine.clone();
+                    let (id, pw) = (id.to_string(), pw.to_string());
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                        if let Some(target) = rf_core::parse_id(&id) {
+                            engine.connect(target, pw);
+                        }
+                    });
+                }
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                } else if let Some(session) = window.label().strip_prefix("viewer-") {
+                    let app = window.app_handle().clone();
+                    let session = session.to_string();
+                    tauri::async_runtime::spawn(async move {
+                        if let Ok(s) = session.parse::<u64>() {
+                            app.state::<AppState>().engine.close(s).await;
+                        }
+                    });
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_state,
+            set_language,
+            regenerate_password,
+            set_unattended,
+            set_autostart,
+            set_server,
+            connect,
+            viewer_offer,
+            viewer_answer,
+            close_session,
+            request_permissions,
+            quit
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building RemoteFerry")
+        .run(|app, event| {
+            // macOS: clicking the Dock icon reopens the window.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                show_main(app);
+            }
+            let _ = (app, event);
+        });
+}

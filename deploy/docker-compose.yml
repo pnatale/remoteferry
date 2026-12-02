@@ -1,0 +1,56 @@
+# One-command deployment of the RemoteFerry server stack:
+#   rendezvous server (rf-server) + TURN relay (coturn) + TLS reverse proxy (Caddy).
+#
+#   cp .env.example .env   # then edit it
+#   docker compose up -d
+services:
+  rf-server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    environment:
+      RF_STUN_URLS: "stun:${RF_DOMAIN}:3478"
+      RF_TURN_URLS: "turn:${RF_DOMAIN}:3478?transport=udp,turn:${RF_DOMAIN}:3478?transport=tcp"
+      RF_TURN_SECRET: "${RF_TURN_SECRET}"
+    volumes:
+      - rf-data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      RF_DOMAIN: "${RF_DOMAIN}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+  coturn:
+    image: coturn/coturn:4
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - -n
+      - --log-file=stdout
+      - --realm=${RF_DOMAIN}
+      - --use-auth-secret
+      - --static-auth-secret=${RF_TURN_SECRET}
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=49200
+      - --no-cli
+      - --no-multicast-peers
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --fingerprint
+      - --no-tls
+      - --no-dtls
+
+volumes:
+  rf-data:
+  caddy-data:

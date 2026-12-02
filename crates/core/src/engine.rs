@@ -20,13 +20,39 @@ use tracing::debug;
 pub enum CoreEvent {
     Status { state: String, id: Option<u32>, detail: Option<String> },
     /// Someone authenticated and is now controlling this device.
-    HostSessionStarted { session: u64, from: u32, unattended: bool },
-    HostSessionEnded { session: u64, reason: String },
+    HostSessionStarted {
+        #[serde(serialize_with = "as_str")]
+        session: u64,
+        from: u32,
+        unattended: bool,
+    },
+    HostSessionEnded {
+        #[serde(serialize_with = "as_str")]
+        session: u64,
+        reason: String,
+    },
     /// Viewer side: authenticated, here is the host's WebRTC offer.
-    ViewerOffer { session: u64, target: u32, sdp: String, host_name: String, host_os: String, ice: IceConfig },
+    ViewerOffer {
+        #[serde(serialize_with = "as_str")]
+        session: u64,
+        target: u32,
+        sdp: String,
+        host_name: String,
+        host_os: String,
+        ice: IceConfig,
+    },
     /// Viewer side: the attempt failed. `reason` is a stable code for i18n.
-    ViewerFailed { session: Option<u64>, target: u32, reason: String, retry_after_secs: u64 },
-    ViewerClosed { session: u64, reason: String },
+    ViewerFailed { target: u32, reason: String, retry_after_secs: u64 },
+    ViewerClosed {
+        #[serde(serialize_with = "as_str")]
+        session: u64,
+        reason: String,
+    },
+}
+
+/// Session IDs are 64-bit: send them to JavaScript as strings.
+fn as_str<S: serde::Serializer>(v: &u64, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(&v.to_string())
 }
 
 /// Passwords that unlock this device.
@@ -68,6 +94,8 @@ pub(crate) struct Shared {
     pub passwords: RwLock<Passwords>,
     pub lockout: Mutex<host::Lockout>,
     pub host_name: String,
+    /// Runtime the engine was started on: lets sync callers (UI threads) spawn work.
+    rt: tokio::runtime::Handle,
     sessions: Mutex<HashMap<u64, mpsc::Sender<SessionInput>>>,
     pending: Mutex<VecDeque<(u32, oneshot::Sender<Result<u64, (String, u64)>>)>>,
 }
@@ -131,6 +159,7 @@ impl Engine {
             passwords: RwLock::new(Passwords::new(permanent)),
             lockout: Mutex::new(host::Lockout::default()),
             host_name,
+            rt: tokio::runtime::Handle::current(),
             sessions: Mutex::new(HashMap::new()),
             pending: Mutex::new(VecDeque::new()),
         });
@@ -230,7 +259,7 @@ impl Engine {
     /// Viewer: connect to `target` with `password`. Progress arrives as events.
     pub fn connect(&self, target: u32, password: String) {
         let s = self.shared.clone();
-        tokio::spawn(async move {
+        self.shared.rt.clone().spawn(async move {
             let (tx, rx) = oneshot::channel();
             s.pending.lock().unwrap().push_back((target, tx));
             s.signal.send(ClientMsg::Connect { target }).await;
@@ -238,13 +267,12 @@ impl Engine {
             let session = match result {
                 Ok(Ok(Ok(session))) => session,
                 Ok(Ok(Err((reason, retry)))) => {
-                    s.emit(CoreEvent::ViewerFailed { session: None, target, reason, retry_after_secs: retry });
+                    s.emit(CoreEvent::ViewerFailed { target, reason, retry_after_secs: retry });
                     return;
                 }
                 _ => {
                     s.pending.lock().unwrap().retain(|(t, _)| *t != target);
                     s.emit(CoreEvent::ViewerFailed {
-                        session: None,
                         target,
                         reason: "timeout".into(),
                         retry_after_secs: 0,
