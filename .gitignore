@@ -1,0 +1,6 @@
+/target
+**/node_modules
+.DS_Store
+*.db
+*.db-journal
+/app/src-tauri/gen
