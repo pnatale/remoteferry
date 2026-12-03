@@ -96,7 +96,8 @@ struct PasswordSheet: View {
             .padding(.horizontal, 20)
             .padding(.top, 24)
             .padding(.bottom, 12)
-            .background(Theme.surface)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .presentationBackground(Theme.surface)
             .presentationDetents([.height(440), .large])
             .presentationDragIndicator(.visible)
             .onAppear { focused = true }
