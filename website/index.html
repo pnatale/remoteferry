@@ -67,7 +67,9 @@
     .steps p { margin:0; color:var(--muted); font-size:15px; }
     footer { background:var(--navy); color:#93a3b8; padding:36px 0; font-size:14px; }
     footer .wrap { display:flex; flex-wrap:wrap; gap:16px; justify-content:space-between; align-items:center; }
-    footer a { color:#c7d3e0; text-decoration:none; margin-left:18px; }
+    footer a { color:#c7d3e0; text-decoration:none; }
+    footer a:hover { color:#fff; }
+    .foot-links { display:flex; flex-wrap:wrap; gap:8px 18px; }
     @media (max-width: 860px) {
       .hero-grid, .grid, .steps, .sec-list { grid-template-columns:1fr; }
       .hero h1 { font-size:38px; }
@@ -187,17 +189,21 @@ docker compose up -d</pre>
 
   <footer>
     <div class="wrap">
-      <div>© 2026 RemoteFerry · Apache-2.0</div>
-      <div><a class="gh" href="#">GitHub</a><a class="gh-sec" href="#" data-t="foot.security"></a></div>
+      <div id="foot-co">© 2026 RemoteFerry · Apache-2.0</div>
+      <div class="foot-links">
+        <a href="privacy.html">Privacy policy</a><a href="cookie.html">Cookie policy</a><a href="legal.html" data-t="foot.legal"></a>
+        <a class="gh" href="#">GitHub</a><a class="gh-sec" href="#" data-t="foot.security"></a>
+      </div>
     </div>
   </footer>
 
+  <script src="company.js"></script>
   <script>
     // Set this once the repository exists.
     const REPO = "pnatale/remoteferry";
     const T = {
       en: {
-        "nav.features": "Features", "nav.security": "Security", "nav.selfhost": "Self-hosting", "nav.github": "GitHub",
+        "nav.features": "Features", "nav.security": "Security", "nav.selfhost": "Self-hosted", "nav.github": "GitHub",
         "hero.title": "Remote desktop.<br><em>No limits.</em> No fees.",
         "hero.lead": "RemoteFerry is a free, open-source alternative for supporting customers and reaching your own computers. End-to-end encrypted, on your own server.",
         "hero.win": "Download for Windows", "hero.mac": "Download for macOS", "hero.source": "View source",
@@ -228,10 +234,10 @@ docker compose up -d</pre>
         "self.title": "Run your own server", "self.sub": "A small Linux VPS with Docker is enough. Five minutes, three commands.",
         "self.c1": "Get the code", "self.c2": "Set your domain and a secret", "self.c3": "Start server, TURN relay and HTTPS",
         "self.ports": "Open TCP 80/443, TCP+UDP 3478 and UDP 49160–49200, then point the app to wss://your-domain/ws.",
-        "foot.security": "Report a vulnerability"
+        "foot.security": "Report a vulnerability", "foot.legal": "Legal notice", "foot.vat": "VAT"
       },
       it: {
-        "nav.features": "Funzioni", "nav.security": "Sicurezza", "nav.selfhost": "Server proprio", "nav.github": "GitHub",
+        "nav.features": "Funzioni", "nav.security": "Sicurezza", "nav.selfhost": "Self-hosted", "nav.github": "GitHub",
         "hero.title": "Desktop remoto.<br><em>Senza limiti.</em> Senza costi.",
         "hero.lead": "RemoteFerry è un'alternativa gratuita e open source per assistere i clienti e raggiungere i tuoi computer. Cifrato end-to-end, sul tuo server.",
         "hero.win": "Scarica per Windows", "hero.mac": "Scarica per macOS", "hero.source": "Codice sorgente",
@@ -262,7 +268,7 @@ docker compose up -d</pre>
         "self.title": "Usa il tuo server", "self.sub": "Basta un piccolo VPS Linux con Docker. Cinque minuti, tre comandi.",
         "self.c1": "Scarica il codice", "self.c2": "Imposta dominio e chiave segreta", "self.c3": "Avvia server, relay TURN e HTTPS",
         "self.ports": "Apri TCP 80/443, TCP+UDP 3478 e UDP 49160–49200, poi indica all'app wss://tuo-dominio/ws.",
-        "foot.security": "Segnala una vulnerabilità"
+        "foot.security": "Segnala una vulnerabilità", "foot.legal": "Note legali", "foot.vat": "P.IVA"
       }
     };
     const saved = localStorage.getItem("rf-lang");
@@ -273,6 +279,8 @@ docker compose up -d</pre>
       document.querySelectorAll("[data-t]").forEach(el => el.textContent = d[el.dataset.t] ?? el.dataset.t);
       document.querySelectorAll("[data-t-html]").forEach(el => el.innerHTML = d[el.dataset.tHtml]);
       document.getElementById("lang-toggle").textContent = lang === "it" ? "English" : "Italiano";
+      const co = window.RF_COMPANY;
+      if (co) document.getElementById("foot-co").textContent = `© ${new Date().getFullYear()} ${co.name} · ${d["foot.vat"]} ${co.vat} · Apache-2.0`;
     }
     document.getElementById("lang-toggle").onclick = () => {
       lang = lang === "it" ? "en" : "it";

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RemoteFerry</title>
+  <link rel="icon" href="favicon.png" />
+  <link rel="stylesheet" href="legal.css" />
+</head>
+<body>
+  <div class="top">
+    <div class="wrap">
+      <nav>
+        <a class="brand" href="./"><img src="logo.svg" alt="" />RemoteFerry</a>
+        <button class="lang" id="lang-toggle" aria-label="Language"></button>
+      </nav>
+      <h1 data-title-en="Privacy policy" data-title-it="Privacy policy">Privacy policy</h1>
+    </div>
+  </div>
+  <main>
+    <div class="wrap">
+      <article data-lang-block="en">
+        <p class="updated">Last updated: 3 December 2026</p>
+        <p>This policy explains how personal data are processed when you visit <b>remoteferry.com</b> and when you use the RemoteFerry app with the public connection service <b>connect.remoteferry.com</b>, under Articles 13 and 14 of Regulation (EU) 2016/679 (GDPR).</p>
+
+        <h2>1. Data controller</h2>
+        <div class="box">
+          <p><b data-co="name"></b></p>
+          <p data-co="address"></p>
+          <p>VAT <span data-co="vat"></span></p>
+          <p>Email: <a data-co="email"></a><span data-opt="pec"> · PEC: <a data-co="pec"></a></span></p>
+        </div>
+
+        <h2>2. Scope</h2>
+        <p>RemoteFerry is open-source software. If you connect the app to a server run by someone else (self-hosted), that operator is the controller for the data processed by their server, and this policy does not apply to it.</p>
+
+        <h2>3. What data we process and why</h2>
+        <h3>3.1 Website</h3>
+        <p>The website does not use cookies, analytics or tracking tools, and has no forms. To deliver the pages, the server necessarily receives technical data such as your IP address and browser type; they are not stored in access logs and are not used to identify you.</p>
+        <p>The download buttons ask GitHub for the list of files of the latest release, and the files are downloaded from GitHub. For this, your browser connects directly to GitHub, Inc., which receives your IP address under its own <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">privacy statement</a>.</p>
+
+        <h3>3.2 Connection service (connect.remoteferry.com)</h3>
+        <table>
+          <tr><th>Data</th><th>Purpose</th><th>Retention</th></tr>
+          <tr><td>Device ID, public key of the device, date of registration and of last connection</td><td>Assigning a permanent ID and letting other devices reach it</td><td>As long as the device is in use; deleted on request</td></tr>
+          <tr><td>IP address</td><td>Routing connections, protecting the service against abuse (rate limits) and diagnosing faults</td><td>Kept in memory while connected; in technical logs that rotate automatically and are overwritten</td></tr>
+          <tr><td>Relay traffic metadata (IP addresses, ports, amount of data) when a direct connection is not possible</td><td>Relaying the encrypted connection between two devices</td><td>Technical logs that rotate automatically</td></tr>
+        </table>
+        <p><b>Content of remote sessions</b> (screen, mouse, keyboard) is end-to-end encrypted between the two devices. The controller cannot see it and does not store it. <b>Passwords</b> are never sent to the server: they are checked with a password-authenticated key exchange (SPAKE2) directly between the devices.</p>
+        <p>The name of the computer and the passwords are stored only on your device.</p>
+
+        <h3>3.3 Emails</h3>
+        <p>If you write to us, we use your address and message only to reply, and keep them as long as needed for that.</p>
+
+        <h2>4. Legal basis</h2>
+        <ul>
+          <li>Providing the service you request: Art. 6(1)(b) GDPR.</li>
+          <li>Security of the service and prevention of abuse: legitimate interest, Art. 6(1)(f) GDPR.</li>
+          <li>Compliance with legal obligations: Art. 6(1)(c) GDPR.</li>
+        </ul>
+
+        <h2>5. Recipients and processors</h2>
+        <ul>
+          <li><b>Hetzner Online GmbH</b> (Germany), server hosting, as data processor.</li>
+          <li><b>GitHub, Inc.</b> (USA), distribution of the source code and of the installers.</li>
+        </ul>
+        <p>Data are not sold, nor used for marketing or profiling, and there is no automated decision-making.</p>
+
+        <h2>6. Transfers outside the EU</h2>
+        <p>The service is hosted in the European Union. Data reach the United States only when your browser contacts GitHub, which takes part in the EU-U.S. Data Privacy Framework and uses Standard Contractual Clauses.</p>
+
+        <h2>7. Your rights</h2>
+        <p>You can ask for access to your data, their correction or deletion, restriction of processing, data portability, and you can object to processing (Articles 15–22 GDPR) by writing to <a data-co="email"></a>. To delete the data of a device, send us its ID. You also have the right to lodge a complaint with the supervisory authority; in Italy, the <a href="https://www.garanteprivacy.it" rel="noopener">Garante per la protezione dei dati personali</a>.</p>
+
+        <h2>8. Changes</h2>
+        <p>We may update this policy. The date at the top of the page shows the latest version.</p>
+      </article>
+      <article data-lang-block="it">
+        <p class="updated">Ultimo aggiornamento: 3 dicembre 2026</p>
+        <p>Questa informativa spiega come vengono trattati i dati personali quando visiti <b>remoteferry.com</b> e quando usi l'app RemoteFerry con il servizio pubblico di connessione <b>connect.remoteferry.com</b>, ai sensi degli artt. 13 e 14 del Regolamento (UE) 2016/679 (GDPR).</p>
+
+        <h2>1. Titolare del trattamento</h2>
+        <div class="box">
+          <p><b data-co="name"></b></p>
+          <p data-co="address"></p>
+          <p>P.IVA <span data-co="vat"></span></p>
+          <p>Email: <a data-co="email"></a><span data-opt="pec"> · PEC: <a data-co="pec"></a></span></p>
+        </div>
+
+        <h2>2. Ambito</h2>
+        <p>RemoteFerry è un software open source. Se colleghi l'app a un server gestito da altri (self-hosted), il titolare dei dati trattati da quel server è chi lo gestisce, e questa informativa non si applica.</p>
+
+        <h2>3. Quali dati trattiamo e perché</h2>
+        <h3>3.1 Sito web</h3>
+        <p>Il sito non usa cookie, strumenti di analisi o di tracciamento, e non ha moduli. Per inviare le pagine il server riceve necessariamente dati tecnici come l'indirizzo IP e il tipo di browser; non vengono salvati in log di accesso né usati per identificarti.</p>
+        <p>I pulsanti di download chiedono a GitHub l'elenco dei file dell'ultima versione, e i file vengono scaricati da GitHub. Per questo il browser si collega direttamente a GitHub, Inc., che riceve il tuo indirizzo IP secondo la propria <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">informativa privacy</a>.</p>
+
+        <h3>3.2 Servizio di connessione (connect.remoteferry.com)</h3>
+        <table>
+          <tr><th>Dati</th><th>Finalità</th><th>Conservazione</th></tr>
+          <tr><td>ID del dispositivo, chiave pubblica del dispositivo, data di registrazione e dell'ultima connessione</td><td>Assegnare un ID permanente e permettere agli altri dispositivi di raggiungerlo</td><td>Finché il dispositivo è in uso; cancellati su richiesta</td></tr>
+          <tr><td>Indirizzo IP</td><td>Instradare le connessioni, proteggere il servizio da abusi (limiti di frequenza) e diagnosticare guasti</td><td>In memoria durante la connessione; nei log tecnici, che ruotano e vengono sovrascritti automaticamente</td></tr>
+          <tr><td>Metadati del traffico inoltrato tramite relay (indirizzi IP, porte, quantità di dati) quando non è possibile una connessione diretta</td><td>Inoltrare la connessione cifrata tra due dispositivi</td><td>Log tecnici a rotazione automatica</td></tr>
+        </table>
+        <p>Il <b>contenuto delle sessioni remote</b> (schermo, mouse, tastiera) è cifrato end-to-end tra i due dispositivi: il titolare non può vederlo e non lo conserva. Le <b>password</b> non vengono mai inviate al server: sono verificate con uno scambio di chiavi autenticato da password (SPAKE2) direttamente tra i dispositivi.</p>
+        <p>Il nome del computer e le password restano solo sul tuo dispositivo.</p>
+
+        <h3>3.3 Email</h3>
+        <p>Se ci scrivi, usiamo il tuo indirizzo e il messaggio solo per risponderti, e li conserviamo per il tempo necessario a farlo.</p>
+
+        <h2>4. Base giuridica</h2>
+        <ul>
+          <li>Fornire il servizio che richiedi: art. 6, par. 1, lett. b) GDPR.</li>
+          <li>Sicurezza del servizio e prevenzione degli abusi: legittimo interesse, art. 6, par. 1, lett. f) GDPR.</li>
+          <li>Adempimento di obblighi di legge: art. 6, par. 1, lett. c) GDPR.</li>
+        </ul>
+
+        <h2>5. Destinatari e responsabili</h2>
+        <ul>
+          <li><b>Hetzner Online GmbH</b> (Germania), hosting del server, come responsabile del trattamento.</li>
+          <li><b>GitHub, Inc.</b> (USA), distribuzione del codice sorgente e degli installer.</li>
+        </ul>
+        <p>I dati non vengono venduti né usati per marketing o profilazione, e non ci sono processi decisionali automatizzati.</p>
+
+        <h2>6. Trasferimenti fuori dall'UE</h2>
+        <p>Il servizio è ospitato nell'Unione europea. I dati raggiungono gli Stati Uniti solo quando il tuo browser contatta GitHub, che aderisce all'EU-U.S. Data Privacy Framework e usa le Clausole contrattuali standard.</p>
+
+        <h2>7. I tuoi diritti</h2>
+        <p>Puoi chiedere l'accesso ai tuoi dati, la rettifica o la cancellazione, la limitazione del trattamento e la portabilità, e puoi opporti al trattamento (artt. 15–22 GDPR) scrivendo a <a data-co="email"></a>. Per cancellare i dati di un dispositivo, indicaci il suo ID. Hai anche il diritto di proporre reclamo al <a href="https://www.garanteprivacy.it" rel="noopener">Garante per la protezione dei dati personali</a>.</p>
+
+        <h2>8. Modifiche</h2>
+        <p>Questa informativa può essere aggiornata. La data in cima alla pagina indica la versione in vigore.</p>
+      </article>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap">
+      <div id="foot-co"></div>
+      <div>
+        <a href="./" data-l="home"></a>
+        <a href="privacy.html" data-l="privacy"></a>
+        <a href="cookie.html" data-l="cookie"></a>
+        <a href="legal.html" data-l="legal"></a>
+      </div>
+    </div>
+  </footer>
+  <script src="company.js"></script>
+  <script src="legal.js"></script>
+</body>
+</html>
