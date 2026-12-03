@@ -39,7 +39,8 @@
     "shortDescription": "Free, open-source remote desktop",
     "copyright": "© 2026 RemoteFerry contributors – Apache-2.0",
     "macOS": {
-      "minimumSystemVersion": "12.3"
+      "minimumSystemVersion": "12.3",
+      "signingIdentity": "-"
     },
     "windows": {
       "nsis": {
