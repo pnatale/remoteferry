@@ -4,6 +4,7 @@
 //! rendezvous server, accepts incoming sessions (host role) and opens outgoing
 //! ones (viewer role).
 
+mod clipboard;
 mod engine;
 mod host;
 pub mod input;

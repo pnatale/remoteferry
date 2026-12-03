@@ -287,6 +287,20 @@ async fn host_chat(state: State<'_, AppState>, session: String, text: String) ->
     Ok(())
 }
 
+/// Viewer: this computer's clipboard text, for clipboard sync.
+#[tauri::command]
+fn clipboard_read() -> Option<String> {
+    arboard::Clipboard::new().ok()?.get_text().ok()
+}
+
+/// Viewer: text copied on the remote computer.
+#[tauri::command]
+fn clipboard_write(text: String) {
+    if let Ok(mut c) = arboard::Clipboard::new() {
+        let _ = c.set_text(text);
+    }
+}
+
 #[tauri::command]
 fn request_permissions() {
     permissions::request();
@@ -463,6 +477,8 @@ fn main() {
             viewer_answer,
             close_session,
             request_permissions,
+            clipboard_read,
+            clipboard_write,
             get_book,
             save_contact,
             delete_contact,

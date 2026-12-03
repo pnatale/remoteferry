@@ -27,7 +27,14 @@ pub enum InputEvent {
     /// Key press (`d = true`) or release, by `KeyboardEvent.code`.
     #[serde(rename = "k")]
     Key { c: String, d: bool },
+    /// Text typed as characters (phone keyboards, accented letters, emoji),
+    /// independent of the host's keyboard layout.
+    #[serde(rename = "tx")]
+    Text { s: String },
 }
+
+/// Longest text a single `tx` event may carry, in characters.
+pub const TEXT_MAX_CHARS: usize = 2000;
 
 enum Cmd {
     Event(InputEvent),
@@ -118,6 +125,15 @@ fn run(rx: mpsc::Receiver<Cmd>, mut monitor: MonitorInfo) {
                     }
                     if dx != 0 {
                         let _ = enigo.scroll(dx.clamp(-20, 20), Axis::Horizontal);
+                    }
+                }
+                InputEvent::Text { s } => {
+                    use enigo::Keyboard;
+                    let s: String = s.chars().take(TEXT_MAX_CHARS).collect();
+                    if !s.is_empty() {
+                        if let Err(e) = enigo.text(&s) {
+                            warn!("text input: {e}");
+                        }
                     }
                 }
                 InputEvent::Key { c, d } => {

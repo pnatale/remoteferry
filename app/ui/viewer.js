@@ -102,6 +102,9 @@ async function start() {
 function onControl(msg) {
   if (msg.t === "caps") {
     $("chat-open").hidden = !msg.chat;
+    clipCaps(!!msg.clip);
+  } else if (msg.t === "clip") {
+    clipFromHost(String(msg.text || ""));
   } else if (msg.t === "chat") {
     chatAdd(String(msg.text || ""), false);
   } else if (msg.t === "ping") {
@@ -268,6 +271,50 @@ start().catch((err) => {
   console.error(err);
   end("viewer.lost");
 });
+
+// ---- clipboard sync (hosts from 0.1.7 announce it with caps.clip) ----
+const CLIP_KEY = "rf-clipsync";
+const CLIP_MAX_BYTES = 48 * 1024;
+const clip = { on: localStorage.getItem(CLIP_KEY) !== "off", host: false, last: null };
+function clipButton() {
+  $("clip-btn").hidden = !clip.host;
+  $("clip-btn").classList.toggle("active", clip.on);
+  $("clip-btn").setAttribute("aria-pressed", String(clip.on));
+}
+function clipCaps(supported) {
+  clip.host = supported;
+  clipButton();
+  if (supported && clip.on) {
+    send({ t: "clipsync", on: true });
+    clipPush();
+  }
+}
+/** Send this computer's clipboard text if it changed since the last sync. */
+async function clipPush() {
+  if (!clip.on || !clip.host) return;
+  try {
+    const text = await invoke("clipboard_read");
+    if (!text || text === clip.last || new Blob([text]).size > CLIP_MAX_BYTES) return;
+    clip.last = text;
+    send({ t: "clip", text });
+  } catch {}
+}
+function clipFromHost(text) {
+  if (!clip.on || !text) return;
+  clip.last = text;
+  invoke("clipboard_write", { text }).catch(() => {});
+}
+$("clip-btn").onclick = () => {
+  clip.on = !clip.on;
+  localStorage.setItem(CLIP_KEY, clip.on ? "on" : "off");
+  send({ t: "clipsync", on: clip.on });
+  clipButton();
+  if (clip.on) clipPush();
+  video.focus();
+};
+// Text copied in another app shows up when you come back to this window.
+window.addEventListener("focus", clipPush);
+setInterval(() => document.hasFocus() && clipPush(), 1000);
 
 // ---- quality ----
 const QUALITY_KEY = "rf-quality";

@@ -139,7 +139,9 @@ window.RF_I18N = {
     "viewer.quality_speed": "Quality: speed",
     "viewer.quality_smooth": "Quality: smoothness",
     "viewer.quality_help": "Automatic adapts to the connection. Speed favours responsiveness, smoothness goes up to 60 frames per second.",
-    "viewer.stats_help": "Frames per second, data received and round-trip time"
+    "viewer.stats_help": "Frames per second, data received and round-trip time",
+    "viewer.clip": "Clipboard",
+    "viewer.clip_help": "Copy and paste text between the two computers"
   },
   it: {
     "book.recent": "Recenti",
@@ -278,7 +280,9 @@ window.RF_I18N = {
     "viewer.quality_speed": "Qualità: velocità",
     "viewer.quality_smooth": "Qualità: fluidità",
     "viewer.quality_help": "Automatica si adatta alla connessione. Velocità privilegia la reattività, fluidità arriva fino a 60 fotogrammi al secondo.",
-    "viewer.stats_help": "Fotogrammi al secondo, dati ricevuti e tempo di risposta"
+    "viewer.stats_help": "Fotogrammi al secondo, dati ricevuti e tempo di risposta",
+    "viewer.clip": "Appunti",
+    "viewer.clip_help": "Copia e incolla testo tra i due computer"
   }
 };
 

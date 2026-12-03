@@ -2,6 +2,7 @@
 //! accept input over WebRTC.
 
 use crate::{
+    clipboard::{ClipWatch, CLIP_MAX_BYTES},
     engine::{kind_is_unattended, CoreEvent, SessionInput, Shared},
     input::{InputEvent, Injector},
     media::{Pipeline, Quality},
@@ -208,6 +209,12 @@ enum ControlMsg {
     /// A chat message from the viewer.
     #[serde(rename = "chat")]
     Chat { text: String },
+    /// Clipboard sync on or off (off until the viewer turns it on).
+    #[serde(rename = "clipsync")]
+    ClipSync { on: bool },
+    /// Text the viewer copied: put it on this computer's clipboard.
+    #[serde(rename = "clip")]
+    Clip { text: String },
 }
 
 /// Longest chat message, in characters.
@@ -310,6 +317,7 @@ async fn session_inner(
     let mut active = 0usize;
     let mut pipeline = Some(start_pipeline(first.clone()));
     let injector = Injector::new(first);
+    let mut clip: Option<(ClipWatch, mpsc::Receiver<String>)> = None;
     let monitors_msg = |active: usize| {
         serde_json::json!({ "t": "monitors", "active": active, "list": monitors }).to_string()
     };
@@ -377,6 +385,15 @@ async fn session_inner(
                     let _ = dc.send_text(stats.to_string()).await;
                 }
             },
+            copied = async { clip.as_mut().unwrap().1.recv().await }, if clip.is_some() => {
+                match copied {
+                    Some(text) => {
+                        debug!("clipboard: {} bytes to the viewer", text.len());
+                        let _ = dc.send_text(serde_json::json!({ "t": "clip", "text": text }).to_string()).await;
+                    }
+                    None => clip = None,
+                }
+            },
             err = err_rx.recv() => {
                 let code = if crate::permissions::check().screen_recording { "capture_failed" } else { "screen_permission" };
                 warn!("capture error: {err:?}");
@@ -391,7 +408,8 @@ async fn session_inner(
                         ControlMsg::Hello => {
                             let _ = dc.send_text(monitors_msg(active)).await;
                             // What this host understands beyond the basics (older hosts send nothing).
-                            let _ = dc.send_text(serde_json::json!({ "t": "caps", "chat": true }).to_string()).await;
+                            let caps = serde_json::json!({ "t": "caps", "chat": true, "clip": true, "text": true });
+                            let _ = dc.send_text(caps.to_string()).await;
                             if !crate::permissions::check().accessibility {
                                 let _ = dc.send_text(serde_json::json!({ "t": "error", "code": "input_permission" }).to_string()).await;
                             }
@@ -401,6 +419,20 @@ async fn session_inner(
                             let text: String = text.chars().take(CHAT_MAX_CHARS).collect();
                             if !text.trim().is_empty() {
                                 shared.emit(CoreEvent::HostChat { session, text });
+                            }
+                        }
+                        ControlMsg::ClipSync { on } => {
+                            debug!("clipboard sync: {on}");
+                            if on != clip.is_some() {
+                                clip = on.then(ClipWatch::start);
+                            }
+                        }
+                        ControlMsg::Clip { text } => {
+                            if let Some((watch, _)) = &clip {
+                                if text.len() <= CLIP_MAX_BYTES {
+                                    debug!("clipboard: {} bytes from the viewer", text.len());
+                                    watch.set(text);
+                                }
                             }
                         }
                         ControlMsg::Pong { n } => control.pong(n, Instant::now()),
