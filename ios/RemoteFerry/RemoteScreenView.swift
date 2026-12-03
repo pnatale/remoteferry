@@ -340,11 +340,18 @@ final class RemoteScreenView: UIView, UIGestureRecognizerDelegate, UIPointerInte
 
     // MARK: - Keyboard
 
+    /// Called from updateUIView: first-responder changes there re-enter
+    /// SwiftUI's update (a cycle that hangs the app, seen when returning from
+    /// the background) and, after a toolbar tap, SwiftUI takes focus back at
+    /// the end of the gesture. So they always happen on the next turn.
     func setKeyboard(_ visible: Bool) {
-        if visible, !keyInput.isFirstResponder {
-            _ = keyInput.becomeFirstResponder()
-        } else if !visible, keyInput.isFirstResponder {
-            _ = keyInput.resignFirstResponder()
+        guard visible != keyInput.isFirstResponder else { return }
+        DispatchQueue.main.async { [self] in
+            if visible, !keyInput.isFirstResponder {
+                _ = keyInput.becomeFirstResponder()
+            } else if !visible, keyInput.isFirstResponder {
+                _ = keyInput.resignFirstResponder()
+            }
         }
     }
 
@@ -358,7 +365,12 @@ final class RemoteScreenView: UIView, UIGestureRecognizerDelegate, UIPointerInte
 
     fileprivate func keyboardDidChange(_ visible: Bool) {
         onKeyboardChange?(visible)
-        if !visible { _ = becomeFirstResponder() }
+        // Keep hardware keys coming to this view once the keyboard is closed.
+        if !visible {
+            DispatchQueue.main.async { [self] in
+                if window != nil, !keyInput.isFirstResponder, !isFirstResponder { _ = becomeFirstResponder() }
+            }
+        }
     }
 
     /// Hardware key presses. Returns true if handled.
