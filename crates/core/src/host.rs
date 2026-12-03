@@ -219,6 +219,9 @@ enum ControlMsg {
     /// The remote computer's sound on or off (off until the viewer asks).
     #[serde(rename = "audio")]
     Audio { on: bool },
+    /// Black out this computer's screens while the viewer works.
+    #[serde(rename = "privacy")]
+    Privacy { on: bool },
 }
 
 /// Longest chat message, in characters.
@@ -422,7 +425,8 @@ async fn session_inner(
                         ControlMsg::Hello => {
                             let _ = dc.send_text(monitors_msg(active)).await;
                             // What this host understands beyond the basics (older hosts send nothing).
-                            let caps = serde_json::json!({ "t": "caps", "chat": true, "clip": true, "text": true, "files": true, "audio": audio::supported() });
+                            let caps = serde_json::json!({ "t": "caps", "chat": true, "clip": true, "text": true, "files": true, "audio": audio::supported(),
+                                "privacy": cfg!(any(target_os = "macos", target_os = "windows")) });
                             let _ = dc.send_text(caps.to_string()).await;
                             if !crate::permissions::check().accessibility {
                                 let _ = dc.send_text(serde_json::json!({ "t": "error", "code": "input_permission" }).to_string()).await;
@@ -448,6 +452,11 @@ async fn session_inner(
                                     watch.set(text);
                                 }
                             }
+                        }
+                        ControlMsg::Privacy { on } => {
+                            info!("privacy mode: {on}");
+                            shared.emit(CoreEvent::HostPrivacy { session, on });
+                            let _ = dc.send_text(serde_json::json!({ "t": "privacy", "on": on }).to_string()).await;
                         }
                         ControlMsg::Audio { on } => {
                             if !on {

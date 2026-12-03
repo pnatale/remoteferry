@@ -189,6 +189,25 @@ async fn main() {
     let _ = std::fs::remove_file(&p);
     check(&format!("unsafe name saved as {:?} inside Downloads", ok["name"]), inside && ok["name"] == "evil.txt");
 
+    // ---- privacy mode ----
+    if caps["privacy"] == true {
+        ctl.send_text(r#"{"t":"privacy","on":true}"#).await.unwrap();
+        let r = next_json(&mut ctl_in, "privacy").await;
+        check("privacy reply", r["on"] == true);
+        let ev = tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            loop {
+                if let Some(CoreEvent::HostPrivacy { on, .. }) = host_ev.recv().await {
+                    return on;
+                }
+            }
+        })
+        .await;
+        check("privacy event", ev == Ok(true));
+        ctl.send_text(r#"{"t":"privacy","on":false}"#).await.unwrap();
+        let r = next_json(&mut ctl_in, "privacy").await;
+        check("privacy off", r["on"] == false);
+    }
+
     // ---- audio (RF_TEST_TONE=1 makes the host send a tone) ----
     if caps["audio"] == true {
         ctl.send_text(r#"{"t":"audio","on":true}"#).await.unwrap();

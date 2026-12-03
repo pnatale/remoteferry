@@ -56,6 +56,12 @@ pub enum CoreEvent {
         session: u64,
         text: String,
     },
+    /// Host side: the viewer turned privacy mode (a black screen here) on or off.
+    HostPrivacy {
+        #[serde(serialize_with = "as_str")]
+        session: u64,
+        on: bool,
+    },
     /// Host side: the viewer sent a file, now in `path`.
     HostFileReceived {
         #[serde(serialize_with = "as_str")]

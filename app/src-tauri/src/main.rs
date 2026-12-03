@@ -44,6 +44,8 @@ struct AppState {
     offers: Mutex<HashMap<String, OfferView>>,
     /// Viewer: files being received from a remote computer, by handle.
     downloads: Mutex<HashMap<u32, Download>>,
+    /// Host: sessions that asked for privacy mode (black screens here).
+    privacy: Mutex<std::collections::HashSet<String>>,
 }
 
 struct Download {
@@ -397,6 +399,64 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+/// Privacy mode: a black window over every screen. It ignores the mouse, so
+/// the remote clicks reach the windows below, and it is left out of the
+/// capture (our own windows on macOS, display affinity on Windows), so the
+/// viewer still sees the real screen.
+fn set_privacy(app: &AppHandle, on: bool) {
+    let existing: Vec<_> = app.webview_windows().into_iter().filter(|(l, _)| l.starts_with("privacy-")).collect();
+    if !on {
+        for (_, w) in existing {
+            let _ = w.destroy();
+        }
+        return;
+    }
+    if !existing.is_empty() {
+        return;
+    }
+    let lang = app.state::<AppState>().store.lock().unwrap().data.language.clone().unwrap_or_else(|| "en".into());
+    for (i, m) in app.available_monitors().unwrap_or_default().iter().enumerate() {
+        let scale = m.scale_factor();
+        let pos = m.position().to_logical::<f64>(scale);
+        let size = m.size().to_logical::<f64>(scale);
+        let url = WebviewUrl::App(format!("privacy.html?lang={lang}").into());
+        match WebviewWindowBuilder::new(app, format!("privacy-{i}"), url)
+            .title("RemoteFerry")
+            .decorations(false)
+            .resizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .content_protected(true)
+            .focused(false)
+            .shadow(false)
+            .visible_on_all_workspaces(true)
+            .position(pos.x, pos.y)
+            .inner_size(size.width, size.height)
+            .build()
+        {
+            Ok(w) => {
+                let _ = w.set_ignore_cursor_events(true);
+                #[cfg(target_os = "macos")]
+                {
+                    // Above the menu bar and the Dock too.
+                    let label = format!("privacy-{i}");
+                    let handle = app.clone();
+                    let _ = app.run_on_main_thread(move || {
+                        if let Some(Ok(ns)) = handle.get_webview_window(&label).map(|w| w.ns_window()) {
+                            let ns = ns as *mut objc2::runtime::AnyObject;
+                            // NSScreenSaverWindowLevel
+                            unsafe {
+                                let _: () = objc2::msg_send![&*ns, setLevel: 1000isize];
+                            }
+                        }
+                    });
+                }
+            }
+            Err(e) => tracing::warn!("privacy window: {e}"),
+        }
+    }
+}
+
 fn open_viewer(app: &AppHandle, session: &str, title: &str) {
     let label = format!("viewer-{session}");
     let url = WebviewUrl::App(format!("viewer.html?session={session}").into());
@@ -431,6 +491,19 @@ fn handle_event(app: &AppHandle, ev: CoreEvent) {
         CoreEvent::HostSessionEnded { session, .. } => {
             let s = session.to_string();
             state.host_sessions.lock().unwrap().retain(|h| h.session != s);
+            let mut privacy = state.privacy.lock().unwrap();
+            if privacy.remove(&s) && privacy.is_empty() {
+                set_privacy(app, false);
+            }
+        }
+        CoreEvent::HostPrivacy { session, on } => {
+            let mut privacy = state.privacy.lock().unwrap();
+            if *on {
+                privacy.insert(session.to_string());
+            } else {
+                privacy.remove(&session.to_string());
+            }
+            set_privacy(app, !privacy.is_empty());
         }
         CoreEvent::ViewerOffer { session, target, sdp, host_name, host_os, ice } => {
             let s = session.to_string();
@@ -486,6 +559,7 @@ fn main() {
                 host_sessions: Mutex::new(Vec::new()),
                 offers: Mutex::new(HashMap::new()),
                 downloads: Mutex::new(HashMap::new()),
+                privacy: Mutex::new(Default::default()),
             });
             tauri::async_runtime::spawn(async move {
                 while let Some(ev) = events.recv().await {

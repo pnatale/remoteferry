@@ -4534,6 +4534,7 @@ dependencies = [
  "arboard",
  "base64 0.22.1",
  "hostname",
+ "objc2",
  "rf-core",
  "serde",
  "serde_json",

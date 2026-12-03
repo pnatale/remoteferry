@@ -108,6 +108,10 @@ function onControl(msg) {
     clipCaps(!!msg.clip);
     filesCaps(!!msg.files);
     soundCaps(!!msg.audio);
+    $("privacy-btn").hidden = !msg.privacy;
+  } else if (msg.t === "privacy") {
+    $("privacy-btn").classList.toggle("active", !!msg.on);
+    $("privacy-btn").setAttribute("aria-pressed", String(!!msg.on));
   } else if (msg.t === "clip") {
     clipFromHost(String(msg.text || ""));
   } else if (msg.t === "chat") {
@@ -641,6 +645,12 @@ function soundCaps(supported) {
 $("audio-btn").onclick = () => {
   soundSet(!sound.on);
   localStorage.setItem(AUDIO_KEY, sound.on ? "on" : "off");
+  video.focus();
+};
+
+// ---- privacy mode: black screens on the remote computer ----
+$("privacy-btn").onclick = () => {
+  send({ t: "privacy", on: !$("privacy-btn").classList.contains("active") });
   video.focus();
 };
 

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>RemoteFerry</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; color: #5b6b80; cursor: none; overflow: hidden; }
+    body { display: flex; align-items: center; justify-content: center; font: 15px -apple-system, "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+  </style>
+</head>
+<body>
+  <span id="msg"></span>
+  <script>
+    const it = new URLSearchParams(location.search).get("lang") === "it";
+    document.getElementById("msg").textContent = it
+      ? "Questo computer è in uso da remoto con RemoteFerry."
+      : "This computer is being used remotely with RemoteFerry.";
+  </script>
+</body>
+</html>
