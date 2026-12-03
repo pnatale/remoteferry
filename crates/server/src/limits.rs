@@ -33,6 +33,15 @@ impl<K: Eq + Hash + Copy> RateLimiter<K> {
         true
     }
 
+    /// `true` if the key has used its whole budget (does not record a hit).
+    pub fn is_full(&self, key: K) -> bool {
+        let now = Instant::now();
+        let hits = self.hits.lock().unwrap();
+        hits.get(&key)
+            .map(|q| q.iter().filter(|t| now.duration_since(**t) <= self.window).count() >= self.max)
+            .unwrap_or(false)
+    }
+
     pub fn cleanup(&self) {
         let now = Instant::now();
         self.hits

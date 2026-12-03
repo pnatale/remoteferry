@@ -13,8 +13,15 @@ services:
       RF_STUN_URLS: "stun:${RF_DOMAIN}:3478"
       RF_TURN_URLS: "turn:${RF_DOMAIN}:3478?transport=udp,turn:${RF_DOMAIN}:3478?transport=tcp"
       RF_TURN_SECRET: "${RF_TURN_SECRET}"
+      # Caddy sits in front and sets X-Forwarded-For.
+      RF_TRUST_PROXY: "1"
+      # Admin dashboard at https://${RF_DOMAIN}/admin (empty = disabled).
+      RF_ADMIN_TOKEN: "${RF_ADMIN_TOKEN:-}"
+      # Host network counters for the dashboard's bandwidth chart.
+      RF_HOST_NET_DEV: "/host/net_dev"
     volumes:
       - rf-data:/data
+      - /proc/1/net/dev:/host/net_dev:ro
 
   caddy:
     image: caddy:2

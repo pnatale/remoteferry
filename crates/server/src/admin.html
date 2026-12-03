@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>RemoteFerry · Admin</title>
+<style>
+  .viz-root, :root {
+    color-scheme: light;
+    --bg: #f4f6f9; --surface-1: #ffffff; --border: #e1e7ee; --grid: #edf1f5;
+    --text-primary: #13202e; --text-secondary: #52606f; --text-muted: #7b8a9b;
+    --navy: #0b2540; --accent: #ff7a3d; --accent-dark: #e8622a;
+    --series-1: #2a78d6; --series-2: #eb6834;
+    --warn-bg: #fff6e0; --warn-ink: #8a5a00; --crit-bg: #fdecec; --crit-ink: #a12b2b; --ok-ink: #12804f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #0d1724; --surface-1: #15233a; --border: #253651; --grid: #1e2e47;
+      --text-primary: #e8eef5; --text-secondary: #b3c0cf; --text-muted: #8394a8;
+      --series-1: #3987e5; --series-2: #d95926;
+      --warn-bg: #3a2c0c; --warn-ink: #f3c96b; --crit-bg: #3d1a1d; --crit-ink: #f19a9a; --ok-ink: #4fd08f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text-primary); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+  button { font: inherit; cursor: pointer; }
+  header { background: var(--navy); color: #fff; }
+  .bar { max-width: 1280px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; gap: 14px; }
+  .bar .title { font-weight: 800; font-size: 17px; }
+  .bar .title span { color: var(--accent); font-weight: 700; margin-left: 6px; }
+  .bar .meta { margin-left: auto; color: #a9b8ca; font-size: 13px; display: flex; gap: 14px; align-items: center; }
+  .bar button { background: rgba(255,255,255,.1); color: #fff; border: 0; border-radius: 8px; padding: 6px 12px; }
+  .bar button:hover { background: rgba(255,255,255,.18); }
+  main { max-width: 1280px; margin: 0 auto; padding: 22px 24px 60px; display: flex; flex-direction: column; gap: 18px; }
+  .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+  .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
+  .tile .k { color: var(--text-secondary); font-size: 12.5px; }
+  .tile .v { font-size: 28px; font-weight: 750; letter-spacing: -.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .tile .s { color: var(--text-muted); font-size: 12px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+  .card h2 { margin: 0 0 4px; font-size: 15px; }
+  .card .sub { margin: 0 0 12px; color: var(--text-muted); font-size: 12.5px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .alerts { display: flex; flex-direction: column; gap: 8px; }
+  .alert { display: flex; gap: 10px; align-items: flex-start; border-radius: 12px; padding: 10px 14px; background: var(--warn-bg); color: var(--warn-ink); }
+  .alert.crit { background: var(--crit-bg); color: var(--crit-ink); }
+  .alert.ok { background: var(--surface-1); border: 1px solid var(--border); color: var(--ok-ink); }
+  .alert b { white-space: nowrap; }
+  .legend { display: flex; gap: 16px; font-size: 12.5px; color: var(--text-secondary); margin-bottom: 6px; }
+  .legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; height: 210px; }
+  .chart .axis { fill: var(--text-muted); font-size: 11px; }
+  .chart .gridline { stroke: var(--grid); stroke-width: 1; }
+  .chart .empty { fill: var(--text-muted); font-size: 13px; }
+  .tip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 6px 18px rgba(0,0,0,.12); white-space: nowrap; }
+  .tip .t { color: var(--text-muted); margin-bottom: 4px; }
+  .tip i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; color: var(--text-muted); font-weight: 600; font-size: 12px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  td { padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: nowrap; }
+  .muted { color: var(--text-muted); }
+  .acts { display: flex; gap: 6px; justify-content: flex-end; }
+  .btn { border: 1px solid var(--border); background: transparent; color: var(--text-primary); border-radius: 8px; padding: 4px 10px; font-size: 12.5px; }
+  .btn:hover { background: rgba(127,127,127,.12); }
+  .btn.danger { color: var(--crit-ink); border-color: currentColor; }
+  .pill { display: inline-block; border-radius: 99px; padding: 1px 8px; font-size: 11.5px; font-weight: 600; }
+  .pill.on { background: rgba(31,169,113,.15); color: var(--ok-ink); }
+  .pill.blk { background: var(--crit-bg); color: var(--crit-ink); }
+  .empty-row { color: var(--text-muted); text-align: center; padding: 18px; }
+  .search { display: flex; gap: 8px; margin-bottom: 10px; }
+  input { font: inherit; color: var(--text-primary); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; }
+  input:focus { outline: none; border-color: var(--accent); }
+  .kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 18px; }
+  .kv div { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--border); padding: 4px 0; }
+  .kv span:last-child { font-weight: 650; font-variant-numeric: tabular-nums; }
+  .scroll { max-height: 420px; overflow: auto; }
+  #login { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: radial-gradient(120% 70% at 50% 0%, #1b4a78 0%, #0b2540 60%, #071a2e 100%); }
+  #login form { width: 340px; background: var(--surface-1); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+  #login h1 { margin: 0; font-size: 19px; }
+  #login p { margin: 0; color: var(--text-muted); font-size: 13px; }
+  #login button { background: var(--accent); color: #fff; border: 0; border-radius: 10px; padding: 10px; font-weight: 700; }
+  #login button:hover { background: var(--accent-dark); }
+  #login .err { color: var(--crit-ink); font-size: 13px; min-height: 18px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 1000px) { .tiles { grid-template-columns: repeat(3, 1fr); } .row2 { grid-template-columns: 1fr; } .kv { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div id="login">
+  <form id="login-form">
+    <h1>RemoteFerry · Admin</h1>
+    <p data-i="login_help"></p>
+    <input type="password" id="token" autocomplete="current-password" data-ph="token" />
+    <button type="submit" data-i="sign_in"></button>
+    <div class="err" id="login-err"></div>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header><div class="bar">
+    <div class="title">RemoteFerry<span>Admin</span></div>
+    <div class="meta"><span id="updated"></span><span id="version"></span><button id="lang"></button><button id="logout" data-i="logout"></button></div>
+  </div></header>
+  <main>
+    <section class="tiles" id="tiles"></section>
+    <section class="alerts" id="alerts"></section>
+    <section class="row2">
+      <div class="card">
+        <h2 data-i="chart_activity"></h2><p class="sub" data-i="last_24h"></p>
+        <div class="legend"><span><i style="background:var(--series-1)"></i><span data-i="online_devices"></span></span><span><i style="background:var(--series-2)"></i><span data-i="active_sessions"></span></span></div>
+        <div class="chart" id="chart-activity"></div>
+      </div>
+      <div class="card">
+        <h2 data-i="chart_bandwidth"></h2><p class="sub" data-i="bandwidth_help"></p>
+        <div class="legend"><span><i style="background:var(--series-1)"></i><span data-i="download"></span></span><span><i style="background:var(--series-2)"></i><span data-i="upload"></span></span></div>
+        <div class="chart" id="chart-net"></div>
+      </div>
+    </section>
+    <section class="card">
+      <h2 data-i="sessions_title"></h2><p class="sub" data-i="sessions_help"></p>
+      <div class="scroll"><table>
+        <thead><tr><th data-i="session"></th><th data-i="viewer"></th><th data-i="host"></th><th class="num" data-i="duration"></th><th class="num" data-i="handshake"></th><th></th></tr></thead>
+        <tbody id="sessions"></tbody>
+      </table></div>
+    </section>
+    <section class="row2">
+      <div class="card">
+        <h2 data-i="online_title"></h2><p class="sub" data-i="online_help"></p>
+        <div class="scroll"><table>
+          <thead><tr><th>ID</th><th>IP</th><th class="num" data-i="connected_for"></th><th class="num" data-i="sessions"></th><th class="num" data-i="relay_done"></th><th></th></tr></thead>
+          <tbody id="online"></tbody>
+        </table></div>
+      </div>
+      <div class="card">
+        <h2 data-i="relay_title"></h2><p class="sub" data-i="relay_help"></p>
+        <div class="kv" id="relay-kv" style="grid-template-columns:1fr 1fr; margin-bottom:12px"></div>
+        <table><thead><tr><th>ID</th><th class="num" data-i="relayed"></th></tr></thead><tbody id="relay-top"></tbody></table>
+      </div>
+    </section>
+    <section class="card">
+      <h2 data-i="registry_title"></h2><p class="sub" data-i="registry_help"></p>
+      <form class="search" id="search"><input id="q" inputmode="numeric" data-ph="search_id" /><button class="btn" data-i="search"></button></form>
+      <div class="scroll"><table>
+        <thead><tr><th>ID</th><th data-i="state"></th><th data-i="registered"></th><th data-i="last_seen"></th><th data-i="reason"></th><th></th></tr></thead>
+        <tbody id="devices"></tbody>
+      </table></div>
+    </section>
+    <section class="card">
+      <h2 data-i="server_title"></h2><p class="sub" data-i="since_start"></p>
+      <div class="kv" id="server-kv"></div>
+    </section>
+  </main>
+</div>
+
+<script>
+"use strict";
+const I18N = {
+  en: {
+    login_help: "Enter the admin token (RF_ADMIN_TOKEN on the server).", token: "Admin token", sign_in: "Sign in",
+    bad_token: "Wrong token.", too_many: "Too many attempts, try again later.", net_error: "Server not reachable.",
+    logout: "Sign out", updated: "Updated", other: "Italiano",
+    online_devices: "Online devices", active_sessions: "Active sessions", relay_allocs: "Relay allocations",
+    vps_bandwidth: "VPS bandwidth", load: "Load (1 min)", memory: "Memory used",
+    registered_devices: "Registered", seen_24h: "seen in 24 h", of_cpus: "on {n} CPUs", of_total: "of {t}",
+    relay_packets: "{n} packets/s", not_configured: "not configured", n_a: "n/a",
+    chart_activity: "Devices and sessions", last_24h: "Last 24 hours, one point a minute",
+    chart_bandwidth: "VPS bandwidth", bandwidth_help: "Whole server network traffic (includes the relay), last 24 hours",
+    download: "Download", upload: "Upload", no_data: "Collecting data: the first points appear within a minute.",
+    sessions_title: "Active sessions", sessions_help: "Open connections between a viewer and a host. Closing one stops the screen stream.",
+    session: "Session", viewer: "Viewer", host: "Host", duration: "Duration", handshake: "Handshake msgs", close: "Close",
+    online_title: "Online devices", online_help: "Devices connected to the server right now.",
+    connected_for: "Online for", sessions: "Sessions", relay_done: "Relayed", disconnect: "Disconnect", block: "Block", unblock: "Unblock",
+    relay_title: "TURN relay", relay_help: "Used when two devices cannot connect directly. Per-device traffic is counted when a relay session ends.",
+    relayed: "Relayed (finished sessions)", allocations: "Active allocations", packets_rate: "Packets/s", finished_total: "Total relayed",
+    relay_off: "Relay metrics are not configured (RF_TURN_METRICS_URL).", relay_down: "Relay metrics not reachable.",
+    registry_title: "Device registry", registry_help: "Most recently seen devices; blocked devices are listed first. A blocked device cannot connect.",
+    search_id: "Search by ID…", search: "Search", state: "State", registered: "Registered", last_seen: "Last seen", reason: "Block reason",
+    online: "online", offline: "offline", blocked: "blocked",
+    server_title: "Server", since_start: "Counters since the last restart",
+    uptime: "Uptime", connections: "Connections", auth_failures: "Failed authentications", rate_limited: "Rate limited",
+    sessions_opened: "Sessions opened", blocked_rejected: "Blocked devices rejected", process_mem: "Server memory",
+    database: "Database", registered_total: "Registered devices", active_7d: "Active in 7 days", active_30d: "Active in 30 days", blocked_total: "Blocked devices",
+    confirm_close: "Close session {s}?", confirm_disconnect: "Disconnect device {id}? It reconnects by itself unless blocked.",
+    block_reason: "Block device {id}? Optional reason:", confirm_unblock: "Unblock device {id}?",
+    a_ok: "All good: no unusual load.", a_sessions: "Many active sessions: {n}.", a_long: "{n} sessions have been open for more than 8 hours.",
+    a_load: "High CPU load: {l} on {c} CPUs.", a_mem: "Low free memory: {p}% available.", a_relay: "Many relay allocations: {n}.",
+    a_bw: "High bandwidth: {r}.", a_failures: "{n} failed authentications since the restart.", a_device: "Device {id} has {n} sessions open.",
+    warning: "Warning", critical: "Critical", ok: "OK",
+  },
+  it: {
+    login_help: "Inserisci il token di amministrazione (RF_ADMIN_TOKEN sul server).", token: "Token admin", sign_in: "Accedi",
+    bad_token: "Token errato.", too_many: "Troppi tentativi, riprova più tardi.", net_error: "Server non raggiungibile.",
+    logout: "Esci", updated: "Aggiornato", other: "English",
+    online_devices: "Dispositivi online", active_sessions: "Sessioni attive", relay_allocs: "Allocazioni relay",
+    vps_bandwidth: "Banda del VPS", load: "Carico (1 min)", memory: "Memoria usata",
+    registered_devices: "Registrati", seen_24h: "visti nelle 24 ore", of_cpus: "su {n} CPU", of_total: "di {t}",
+    relay_packets: "{n} pacchetti/s", not_configured: "non configurato", n_a: "n/d",
+    chart_activity: "Dispositivi e sessioni", last_24h: "Ultime 24 ore, un punto al minuto",
+    chart_bandwidth: "Banda del VPS", bandwidth_help: "Traffico di rete dell'intero server (relay incluso), ultime 24 ore",
+    download: "Download", upload: "Upload", no_data: "Raccolta dati in corso: i primi punti arrivano entro un minuto.",
+    sessions_title: "Sessioni attive", sessions_help: "Connessioni aperte tra chi controlla e chi è controllato. Chiuderne una interrompe lo schermo.",
+    session: "Sessione", viewer: "Chi controlla", host: "Controllato", duration: "Durata", handshake: "Msg handshake", close: "Chiudi",
+    online_title: "Dispositivi online", online_help: "Dispositivi collegati al server in questo momento.",
+    connected_for: "Online da", sessions: "Sessioni", relay_done: "Relay", disconnect: "Disconnetti", block: "Blocca", unblock: "Sblocca",
+    relay_title: "Relay TURN", relay_help: "Usato quando due dispositivi non riescono a collegarsi direttamente. Il traffico per dispositivo viene contato alla fine di ogni sessione relay.",
+    relayed: "Traffico relay (sessioni concluse)", allocations: "Allocazioni attive", packets_rate: "Pacchetti/s", finished_total: "Totale inoltrato",
+    relay_off: "Le metriche del relay non sono configurate (RF_TURN_METRICS_URL).", relay_down: "Metriche del relay non raggiungibili.",
+    registry_title: "Registro dispositivi", registry_help: "Dispositivi visti più di recente; quelli bloccati sono in cima. Un dispositivo bloccato non può collegarsi.",
+    search_id: "Cerca per ID…", search: "Cerca", state: "Stato", registered: "Registrato", last_seen: "Ultimo accesso", reason: "Motivo blocco",
+    online: "online", offline: "offline", blocked: "bloccato",
+    server_title: "Server", since_start: "Contatori dall'ultimo riavvio",
+    uptime: "Attivo da", connections: "Connessioni", auth_failures: "Autenticazioni fallite", rate_limited: "Limitate per frequenza",
+    sessions_opened: "Sessioni aperte", blocked_rejected: "Dispositivi bloccati respinti", process_mem: "Memoria del server",
+    database: "Database", registered_total: "Dispositivi registrati", active_7d: "Attivi in 7 giorni", active_30d: "Attivi in 30 giorni", blocked_total: "Dispositivi bloccati",
+    confirm_close: "Chiudere la sessione {s}?", confirm_disconnect: "Disconnettere il dispositivo {id}? Si ricollega da solo se non è bloccato.",
+    block_reason: "Bloccare il dispositivo {id}? Motivo (facoltativo):", confirm_unblock: "Sbloccare il dispositivo {id}?",
+    a_ok: "Tutto regolare: nessun carico anomalo.", a_sessions: "Molte sessioni attive: {n}.", a_long: "{n} sessioni sono aperte da più di 8 ore.",
+    a_load: "Carico CPU alto: {l} su {c} CPU.", a_mem: "Poca memoria libera: {p}% disponibile.", a_relay: "Molte allocazioni relay: {n}.",
+    a_bw: "Banda alta: {r}.", a_failures: "{n} autenticazioni fallite dall'ultimo riavvio.", a_device: "Il dispositivo {id} ha {n} sessioni aperte.",
+    warning: "Attenzione", critical: "Critico", ok: "OK",
+  },
+};
+let lang = localStorage.getItem("rf-admin-lang") || ((navigator.language || "en").toLowerCase().startsWith("it") ? "it" : "en");
+const t = (k, v = {}) => (I18N[lang][k] || k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtId = (id) => String(id).padStart(9, "0").replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
+const nf = () => new Intl.NumberFormat(lang === "it" ? "it-IT" : "en-US", { maximumFractionDigits: 1 });
+function bytes(n) {
+  if (n == null) return t("n_a");
+  const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return `${nf().format(n)} ${u[i]}`;
+}
+const rate = (n) => (n == null ? t("n_a") : `${bytes(n)}/s`);
+function dur(s) {
+  s = Math.max(0, Math.floor(s));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  if (d) return `${d}d ${h}h`;
+  if (h) return `${h}h ${m}m`;
+  if (m) return `${m}m`;
+  return `${s}s`;
+}
+const date = (ts) => new Date(ts * 1000).toLocaleString(lang === "it" ? "it-IT" : "en-US", { dateStyle: "short", timeStyle: "short" });
+const clock = (ts) => new Date(ts * 1000).toLocaleTimeString(lang === "it" ? "it-IT" : "en-US", { hour: "2-digit", minute: "2-digit" });
+
+function applyI18n() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i]").forEach((el) => (el.textContent = t(el.dataset.i)));
+  document.querySelectorAll("[data-ph]").forEach((el) => (el.placeholder = t(el.dataset.ph)));
+  $("lang").textContent = t("other");
+}
+
+// ---- API ----
+let token = sessionStorage.getItem("rf-admin-token") || "";
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { ...(opts.headers || {}), Authorization: `Bearer ${token}` } });
+  if (r.status === 401 || r.status === 429) { showLogin(t(r.status === 401 ? "bad_token" : "too_many")); throw new Error("auth"); }
+  return r;
+}
+function showLogin(msg = "") {
+  clearInterval(timer);
+  token = ""; sessionStorage.removeItem("rf-admin-token");
+  $("app").hidden = true; $("login").hidden = false; $("login-err").textContent = msg; $("token").focus();
+}
+$("login-form").onsubmit = async (e) => {
+  e.preventDefault();
+  token = $("token").value.trim();
+  try {
+    const r = await fetch("/admin/api/stats", { headers: { Authorization: `Bearer ${token}` } });
+    if (r.status === 401) return showLogin(t("bad_token"));
+    if (r.status === 429) return showLogin(t("too_many"));
+    sessionStorage.setItem("rf-admin-token", token);
+    $("token").value = "";
+    start(await r.json());
+  } catch { $("login-err").textContent = t("net_error"); }
+};
+$("logout").onclick = () => showLogin();
+$("lang").onclick = () => { lang = lang === "it" ? "en" : "it"; localStorage.setItem("rf-admin-lang", lang); applyI18n(); if (last) render(last); loadDevices(); };
+
+// ---- charts ----
+function lineChart(el, points, series, fmt) {
+  const W = 640, H = 210, L = 58, R = 12, T = 10, B = 24;
+  if (points.length < 2) {
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}"><text class="empty" x="${W / 2}" y="${H / 2}" text-anchor="middle">${esc(t("no_data"))}</text></svg>`;
+    return;
+  }
+  const t0 = points[0].t, t1 = points[points.length - 1].t;
+  let max = 0;
+  for (const p of points) for (const s of series) if (p[s.key] != null) max = Math.max(max, p[s.key]);
+  max = max <= 0 ? 1 : max * 1.15;
+  const x = (tt) => L + ((tt - t0) / Math.max(1, t1 - t0)) * (W - L - R);
+  const y = (v) => T + (1 - v / max) * (H - T - B);
+  let g = "";
+  for (let i = 0; i <= 4; i++) {
+    const v = (max / 4) * i, yy = y(v);
+    g += `<line class="gridline" x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}"/><text class="axis" x="${L - 8}" y="${yy + 4}" text-anchor="end">${esc(fmt(v, true))}</text>`;
+  }
+  for (let i = 0; i <= 4; i++) {
+    const tt = t0 + ((t1 - t0) / 4) * i;
+    g += `<text class="axis" x="${x(tt)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === 4 ? "end" : "middle"}">${clock(tt)}</text>`;
+  }
+  let paths = "";
+  for (const s of series) {
+    let d = "", pen = false;
+    for (const p of points) {
+      if (p[s.key] == null) { pen = false; continue; }
+      d += `${pen ? "L" : "M"}${x(p.t).toFixed(1)},${y(p[s.key]).toFixed(1)}`; pen = true;
+    }
+    paths += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  }
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img">${g}${paths}<line id="xh" stroke="var(--text-muted)" stroke-width="1" visibility="hidden"/>${series.map((s, i) => `<circle data-dot="${i}" r="4" fill="${s.color}" stroke="var(--surface-1)" stroke-width="2" visibility="hidden"/>`).join("")}<rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg><div class="tip" hidden></div>`;
+  const svg = el.querySelector("svg"), tip = el.querySelector(".tip"), xh = svg.querySelector("#xh");
+  svg.onmousemove = (ev) => {
+    const box = svg.getBoundingClientRect();
+    const px = ((ev.clientX - box.left) / box.width) * W;
+    const tt = t0 + ((px - L) / (W - L - R)) * (t1 - t0);
+    let best = points[0];
+    for (const p of points) if (Math.abs(p.t - tt) < Math.abs(best.t - tt)) best = p;
+    const xx = x(best.t);
+    xh.setAttribute("x1", xx); xh.setAttribute("x2", xx); xh.setAttribute("y1", T); xh.setAttribute("y2", H - B); xh.setAttribute("visibility", "visible");
+    series.forEach((s, i) => {
+      const c = svg.querySelector(`[data-dot="${i}"]`);
+      if (best[s.key] == null) return c.setAttribute("visibility", "hidden");
+      c.setAttribute("cx", xx); c.setAttribute("cy", y(best[s.key])); c.setAttribute("visibility", "visible");
+    });
+    tip.innerHTML = `<div class="t">${clock(best.t)}</div>` + series.map((s) => `<div><i style="background:${s.color}"></i>${esc(s.name)}: <b>${esc(best[s.key] == null ? t("n_a") : fmt(best[s.key]))}</b></div>`).join("");
+    tip.hidden = false;
+    const left = (xx / W) * box.width;
+    tip.style.left = `${Math.min(left + 12, box.width - tip.offsetWidth - 4)}px`;
+    tip.style.top = "8px";
+  };
+  svg.onmouseleave = () => { tip.hidden = true; xh.setAttribute("visibility", "hidden"); svg.querySelectorAll("[data-dot]").forEach((c) => c.setAttribute("visibility", "hidden")); };
+}
+
+// ---- render ----
+let last = null, prev = null, timer = null;
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function liveRates(s) {
+  if (!prev || s.now <= prev.now) return {};
+  const dt = s.now - prev.now, out = {};
+  if (s.host.net_rx != null && prev.host.net_rx != null) {
+    out.rx = Math.max(0, (s.host.net_rx - prev.host.net_rx) / dt);
+    out.tx = Math.max(0, (s.host.net_tx - prev.host.net_tx) / dt);
+  }
+  if (s.turn && prev.turn) out.pkts = Math.max(0, (s.turn.packets - prev.turn.packets) / dt);
+  return out;
+}
+
+function tile(k, v, sub = "") {
+  return `<div class="tile"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="s">${esc(sub)}</div></div>`;
+}
+
+function render(s) {
+  const live = liveRates(s);
+  const h = s.host;
+  const memUsed = h.mem_total && h.mem_available != null ? h.mem_total - h.mem_available : null;
+  $("updated").textContent = `${t("updated")} ${new Date(s.now * 1000).toLocaleTimeString(lang === "it" ? "it-IT" : "en-US")}`;
+  $("version").textContent = `v${s.version}`;
+  $("tiles").innerHTML =
+    tile(t("online_devices"), nf().format(s.online), `${nf().format(s.devices.day)} ${t("seen_24h")}`) +
+    tile(t("active_sessions"), nf().format(s.sessions), `${nf().format(s.devices.registered)} ${t("registered_devices").toLowerCase()}`) +
+    tile(t("relay_allocs"), s.turn ? nf().format(s.turn.allocations) : t("n_a"), s.turn ? t("relay_packets", { n: nf().format(live.pkts ?? 0) }) : t(s.turn_configured ? "relay_down" : "not_configured")) +
+    tile(t("vps_bandwidth"), live.rx != null ? `↓ ${rate(live.rx)}` : t("n_a"), live.tx != null ? `↑ ${rate(live.tx)}` : "") +
+    tile(t("load"), h.load ? nf().format(h.load[0]) : t("n_a"), h.cpus ? t("of_cpus", { n: h.cpus }) : "") +
+    tile(t("memory"), memUsed != null ? bytes(memUsed) : t("n_a"), h.mem_total ? t("of_total", { t: bytes(h.mem_total) }) : "");
+
+  // Alerts: "something is consuming more than usual".
+  const al = [];
+  const longSessions = s.session_list.filter((x) => s.now - x.started > 8 * 3600).length;
+  if (s.sessions >= 50) al.push(["crit", t("a_sessions", { n: s.sessions })]);
+  else if (s.sessions >= 20) al.push(["warn", t("a_sessions", { n: s.sessions })]);
+  if (longSessions) al.push(["warn", t("a_long", { n: longSessions })]);
+  for (const d of s.online_list) if (d.sessions >= 5) al.push(["warn", t("a_device", { id: fmtId(d.id), n: d.sessions })]);
+  if (h.load && h.cpus && h.load[0] > h.cpus * 1.5) al.push(["crit", t("a_load", { l: nf().format(h.load[0]), c: h.cpus })]);
+  else if (h.load && h.cpus && h.load[0] > h.cpus * 0.8) al.push(["warn", t("a_load", { l: nf().format(h.load[0]), c: h.cpus })]);
+  if (h.mem_total && h.mem_available != null) {
+    const p = (h.mem_available / h.mem_total) * 100;
+    if (p < 10) al.push(["crit", t("a_mem", { p: nf().format(p) })]); else if (p < 20) al.push(["warn", t("a_mem", { p: nf().format(p) })]);
+  }
+  if (s.turn && s.turn.allocations >= 40) al.push(["warn", t("a_relay", { n: s.turn.allocations })]);
+  const bw = Math.max(live.rx || 0, live.tx || 0);
+  if (bw > 50 * 1024 * 1024 / 8) al.push(["warn", t("a_bw", { r: rate(bw) })]);
+  if (s.counters.auth_failures >= 50) al.push(["warn", t("a_failures", { n: s.counters.auth_failures })]);
+  $("alerts").innerHTML = (al.length ? al : [["ok", t("a_ok")]])
+    .map(([k, m]) => `<div class="alert ${k}"><b>${k === "crit" ? "⛔ " + t("critical") : k === "warn" ? "⚠️ " + t("warning") : "✓ " + t("ok")}</b><span>${esc(m)}</span></div>`)
+    .join("");
+
+  // Charts.
+  const hist = s.history;
+  lineChart($("chart-activity"), hist, [
+    { key: "online", name: t("online_devices"), color: css("--series-1") },
+    { key: "sessions", name: t("active_sessions"), color: css("--series-2") },
+  ], (v) => nf().format(Math.round(v)));
+  const netPts = [];
+  for (let i = 1; i < hist.length; i++) {
+    const a = hist[i - 1], b = hist[i], dt = b.t - a.t;
+    netPts.push({
+      t: b.t,
+      rx: a.net_rx != null && b.net_rx != null && dt > 0 ? Math.max(0, (b.net_rx - a.net_rx) / dt) : null,
+      tx: a.net_tx != null && b.net_tx != null && dt > 0 ? Math.max(0, (b.net_tx - a.net_tx) / dt) : null,
+    });
+  }
+  lineChart($("chart-net"), netPts, [
+    { key: "rx", name: t("download"), color: css("--series-1") },
+    { key: "tx", name: t("upload"), color: css("--series-2") },
+  ], (v) => rate(v));
+
+  // Sessions.
+  $("sessions").innerHTML = s.session_list.length
+    ? s.session_list.map((x) => `<tr>
+        <td class="mono muted">${esc(x.id.slice(-6))}</td>
+        <td class="mono">${fmtId(x.viewer)} <span class="muted">${esc(x.viewer_ip || "")}</span></td>
+        <td class="mono">${fmtId(x.host)} <span class="muted">${esc(x.host_ip || "")}</span></td>
+        <td class="num">${dur(s.now - x.started)}</td>
+        <td class="num">${nf().format(x.msgs)} · ${bytes(x.bytes)}</td>
+        <td><div class="acts"><button class="btn danger" data-close="${esc(x.id)}">${esc(t("close"))}</button></div></td></tr>`).join("")
+    : `<tr><td colspan="6" class="empty-row">—</td></tr>`;
+
+  // Online devices.
+  $("online").innerHTML = s.online_list.length
+    ? s.online_list.map((d) => `<tr>
+        <td class="mono">${fmtId(d.id)}</td><td class="mono muted">${esc(d.ip)}</td>
+        <td class="num">${dur(s.now - d.since)}</td><td class="num">${d.sessions}</td>
+        <td class="num">${d.relay_bytes != null ? bytes(d.relay_bytes) : "—"}</td>
+        <td><div class="acts"><button class="btn" data-kick="${d.id}">${esc(t("disconnect"))}</button><button class="btn danger" data-block="${d.id}">${esc(t("block"))}</button></div></td></tr>`).join("")
+    : `<tr><td colspan="6" class="empty-row">—</td></tr>`;
+
+  // Relay.
+  if (s.turn) {
+    $("relay-kv").innerHTML = `<div><span>${esc(t("allocations"))}</span><span>${nf().format(s.turn.allocations)}</span></div>
+      <div><span>${esc(t("packets_rate"))}</span><span>${nf().format(live.pkts ?? 0)}</span></div>
+      <div><span>${esc(t("finished_total"))}</span><span>${bytes(s.turn.finished_bytes)}</span></div>`;
+    $("relay-top").innerHTML = s.turn.top.length
+      ? s.turn.top.map((x) => `<tr><td class="mono">${fmtId(x.id)}</td><td class="num">${bytes(x.bytes)}</td></tr>`).join("")
+      : `<tr><td colspan="2" class="empty-row">—</td></tr>`;
+  } else {
+    $("relay-kv").innerHTML = `<div style="grid-column:1/-1;border:0"><span class="muted">${esc(t(s.turn_configured ? "relay_down" : "relay_off"))}</span></div>`;
+    $("relay-top").innerHTML = "";
+  }
+
+  // Server.
+  const c = s.counters;
+  const kv = [
+    ["uptime", dur(s.uptime)], ["connections", nf().format(c.connections)], ["sessions_opened", nf().format(c.sessions_opened)],
+    ["auth_failures", nf().format(c.auth_failures)], ["rate_limited", nf().format(c.rate_limited)], ["blocked_rejected", nf().format(c.blocked_rejected)],
+    ["registered_total", nf().format(s.devices.registered)], ["active_7d", nf().format(s.devices.week)], ["active_30d", nf().format(s.devices.month)],
+    ["blocked_total", nf().format(s.devices.blocked)], ["process_mem", bytes(h.rss)], ["database", bytes(h.db_bytes)],
+  ];
+  $("server-kv").innerHTML = kv.map(([k, v]) => `<div><span>${esc(t(k))}</span><span>${esc(v)}</span></div>`).join("");
+}
+
+async function loadDevices() {
+  const q = $("q").value.replace(/\D/g, "");
+  try {
+    const r = await api(`/admin/api/devices?q=${encodeURIComponent(q)}`);
+    const { devices } = await r.json();
+    $("devices").innerHTML = devices.length
+      ? devices.map((d) => `<tr>
+          <td class="mono">${fmtId(d.id)}</td>
+          <td>${d.blocked != null ? `<span class="pill blk">${esc(t("blocked"))}</span>` : d.online ? `<span class="pill on">${esc(t("online"))}</span>` : `<span class="muted">${esc(t("offline"))}</span>`}</td>
+          <td class="muted">${date(d.created)}</td><td>${date(d.last_seen)}</td><td class="muted">${esc(d.blocked || "")}</td>
+          <td><div class="acts">${d.blocked != null ? `<button class="btn" data-unblock="${d.id}">${esc(t("unblock"))}</button>` : `<button class="btn danger" data-block="${d.id}">${esc(t("block"))}</button>`}</div></td></tr>`).join("")
+      : `<tr><td colspan="6" class="empty-row">—</td></tr>`;
+  } catch {}
+}
+$("search").onsubmit = (e) => { e.preventDefault(); loadDevices(); };
+
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  let path = null, body;
+  if (b.dataset.close) { if (!confirm(t("confirm_close", { s: b.dataset.close.slice(-6) }))) return; path = `/admin/api/sessions/${b.dataset.close}/close`; }
+  else if (b.dataset.kick) { if (!confirm(t("confirm_disconnect", { id: fmtId(b.dataset.kick) }))) return; path = `/admin/api/devices/${b.dataset.kick}/disconnect`; }
+  else if (b.dataset.block) {
+    const reason = prompt(t("block_reason", { id: fmtId(b.dataset.block) }), "");
+    if (reason === null) return;
+    path = `/admin/api/devices/${b.dataset.block}/block`; body = JSON.stringify({ reason });
+  } else if (b.dataset.unblock) { if (!confirm(t("confirm_unblock", { id: fmtId(b.dataset.unblock) }))) return; path = `/admin/api/devices/${b.dataset.unblock}/unblock`; }
+  if (!path) return;
+  b.disabled = true;
+  try { await api(path, { method: "POST", headers: body ? { "Content-Type": "application/json" } : {}, body }); } catch {}
+  await tick(); loadDevices();
+});
+
+async function tick() {
+  try {
+    const r = await api("/admin/api/stats");
+    const s = await r.json();
+    prev = last; last = s; render(s);
+  } catch {}
+}
+function start(first) {
+  $("login").hidden = true; $("app").hidden = false;
+  prev = null; last = first; render(first); loadDevices();
+  clearInterval(timer); timer = setInterval(tick, 5000);
+}
+
+applyI18n();
+if (token) tick().then(() => { if (last) start(last); }); else showLogin();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => last && render(last));
+</script>
+</body>
+</html>

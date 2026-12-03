@@ -16,7 +16,11 @@
 //! | `RF_TURN_SECRET`     | (none) coturn `static-auth-secret` |
 //! | `RF_TURN_TTL_SECS`   | `86400`                     |
 //! | `RF_TRUST_PROXY`     | `0` – set `1` behind a reverse proxy to use `X-Forwarded-For` |
+//! | `RF_ADMIN_TOKEN`     | (none) enables the admin dashboard at `/admin` (use 32+ random characters) |
+//! | `RF_TURN_METRICS_URL`| (none) coturn Prometheus endpoint, e.g. `http://172.19.0.1:9641/metrics` |
+//! | `RF_HOST_NET_DEV`    | (none) path of the host's `/proc/net/dev`, for the VPS bandwidth |
 
+mod admin;
 mod limits;
 mod registry;
 
@@ -44,10 +48,10 @@ use rf_proto::{
 use std::{
     collections::HashMap,
     net::{IpAddr, SocketAddr},
-    sync::Arc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    sync::{atomic::AtomicU64, Arc},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use tokio::sync::{mpsc, Mutex};
+use tokio::sync::{mpsc, Mutex, Notify};
 use tracing::{info, warn};
 
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
@@ -65,14 +69,40 @@ struct Config {
 
 type Tx = mpsc::Sender<ServerMsg>;
 
+fn unix_now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()
+}
+
 struct Online {
     conn: u64,
     tx: Tx,
+    ip: IpAddr,
+    since: u64,
+    /// Wakes the connection task to drop the device (admin action).
+    kick: Arc<Notify>,
 }
 
 struct Session {
     viewer: u32,
     host: u32,
+    started: u64,
+    /// Handshake messages and bytes relayed by this server.
+    msgs: u64,
+    bytes: u64,
+}
+
+/// Counters since the server started (shown on the admin dashboard).
+#[derive(Default)]
+struct Counters {
+    connections: AtomicU64,
+    auth_failures: AtomicU64,
+    rate_limited: AtomicU64,
+    sessions_opened: AtomicU64,
+    blocked_rejected: AtomicU64,
+}
+
+fn bump(c: &AtomicU64) {
+    c.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
 #[derive(Default)]
@@ -107,6 +137,15 @@ impl Hub {
             }
         }
     }
+
+    /// Close a session and tell both sides (admin action).
+    fn close_session(&mut self, sid: u64, reason: &str) -> bool {
+        let Some(s) = self.sessions.remove(&sid) else { return false };
+        for id in [s.viewer, s.host] {
+            self.send(id, ServerMsg::SessionClosed { session: sid, reason: reason.into() });
+        }
+        true
+    }
 }
 
 struct App {
@@ -116,7 +155,10 @@ struct App {
     ip_limiter: RateLimiter<IpAddr>,
     connect_limiter: RateLimiter<u32>,
     target_limiter: RateLimiter<u32>,
-    next_conn: std::sync::atomic::AtomicU64,
+    next_conn: AtomicU64,
+    started: Instant,
+    counters: Counters,
+    admin: admin::Admin,
 }
 
 fn env_list(name: &str) -> Vec<String> {
@@ -164,6 +206,9 @@ async fn main() {
         // ...and a host may be targeted 30 times per minute overall.
         target_limiter: RateLimiter::new(30, Duration::from_secs(60)),
         next_conn: 1.into(),
+        started: Instant::now(),
+        counters: Counters::default(),
+        admin: admin::Admin::from_env(),
     });
 
     let cleaner = app.clone();
@@ -173,13 +218,19 @@ async fn main() {
             cleaner.ip_limiter.cleanup();
             cleaner.connect_limiter.cleanup();
             cleaner.target_limiter.cleanup();
+            cleaner.admin.limiter.cleanup();
         }
     });
 
-    let router = Router::new()
+    let mut router = Router::new()
         .route("/ws", get(ws_handler))
-        .route("/health", get(|| async { "ok" }))
-        .with_state(app);
+        .route("/health", get(|| async { "ok" }));
+    if app.admin.enabled() {
+        tokio::spawn(admin::sampler(app.clone()));
+        router = router.merge(admin::routes());
+        info!("admin dashboard enabled at /admin");
+    }
+    let router = router.with_state(app);
 
     info!("RemoteFerry server listening on {listen} (WebSocket path /ws)");
     let listener = tokio::net::TcpListener::bind(listen).await.expect("bind");
@@ -209,7 +260,9 @@ async fn ws_handler(
     headers: HeaderMap,
 ) -> impl IntoResponse {
     let ip = client_ip(&app, addr, &headers);
+    bump(&app.counters.connections);
     if !app.ip_limiter.check(ip) {
+        bump(&app.counters.rate_limited);
         return (axum::http::StatusCode::TOO_MANY_REQUESTS, "rate limited").into_response();
     }
     ws.max_message_size(MAX_MESSAGE_BYTES)
@@ -284,11 +337,17 @@ async fn handle(socket: WebSocket, app: Arc<App>, ip: IpAddr) -> Result<(), Stri
     let pk = match verify_signature(&pubkey, &context, &signature) {
         Ok(pk) => pk,
         Err(_) => {
+            bump(&app.counters.auth_failures);
             let _ = sink.send(send_now(err(ErrorCode::AuthFailed, "bad signature"))).await;
             return Err("bad signature".into());
         }
     };
     let id = app.registry.id_for(&pk).map_err(|e| e.to_string())?;
+    if app.registry.is_blocked(id) {
+        bump(&app.counters.blocked_rejected);
+        let _ = sink.send(send_now(err(ErrorCode::AuthFailed, "this device is blocked"))).await;
+        return Err("blocked device".into());
+    }
     let conn = app.next_conn.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     sink.send(send_now(ServerMsg::Registered { id, ice: ice_for(&app.cfg, id) }))
         .await
@@ -296,9 +355,11 @@ async fn handle(socket: WebSocket, app: Arc<App>, ip: IpAddr) -> Result<(), Stri
 
     // ---- online -------------------------------------------------------------
     let (tx, mut rx) = mpsc::channel::<ServerMsg>(256);
+    let kick = Arc::new(Notify::new());
     {
         let mut hub = app.hub.lock().await;
-        if let Some(old) = hub.online.insert(id, Online { conn, tx: tx.clone() }) {
+        let online = Online { conn, tx: tx.clone(), ip, since: unix_now(), kick: kick.clone() };
+        if let Some(old) = hub.online.insert(id, online) {
             let _ = old.tx.try_send(err(ErrorCode::AuthFailed, "logged in elsewhere"));
             hub.drop_device(id);
         }
@@ -314,7 +375,11 @@ async fn handle(socket: WebSocket, app: Arc<App>, ip: IpAddr) -> Result<(), Stri
     });
 
     let result = loop {
-        let msg = match tokio::time::timeout(IDLE_TIMEOUT, recv_msg(&mut stream)).await {
+        let next = tokio::select! {
+            r = tokio::time::timeout(IDLE_TIMEOUT, recv_msg(&mut stream)) => r,
+            _ = kick.notified() => break Err("disconnected by admin".to_string()),
+        };
+        let msg = match next {
             Err(_) => break Err("idle timeout".to_string()),
             Ok(Err(e)) => break Err(e),
             Ok(Ok(None)) => break Ok(()),
@@ -331,6 +396,7 @@ async fn handle(socket: WebSocket, app: Arc<App>, ip: IpAddr) -> Result<(), Stri
             }
             ClientMsg::Connect { target } => {
                 if !app.connect_limiter.check(id) || !app.target_limiter.check(target) {
+                    bump(&app.counters.rate_limited);
                     let _ = tx.try_send(err(ErrorCode::RateLimited, "too many attempts, wait a minute"));
                 } else if target == id {
                     let _ = tx.try_send(err(ErrorCode::BadRequest, "cannot connect to yourself"));
@@ -342,14 +408,20 @@ async fn handle(socket: WebSocket, app: Arc<App>, ip: IpAddr) -> Result<(), Stri
                     let _ = tx.try_send(err(ErrorCode::RateLimited, "too many open sessions"));
                 } else {
                     let session: u64 = rand::thread_rng().gen();
-                    hub.sessions.insert(session, Session { viewer: id, host: target });
+                    hub.sessions.insert(
+                        session,
+                        Session { viewer: id, host: target, started: unix_now(), msgs: 0, bytes: 0 },
+                    );
+                    bump(&app.counters.sessions_opened);
                     hub.send(target, ServerMsg::Incoming { session, from: id });
                     let _ = tx.try_send(ServerMsg::SessionOpened { session, target });
                 }
             }
-            ClientMsg::Relay { session, payload } => match hub.sessions.get(&session) {
+            ClientMsg::Relay { session, payload } => match hub.sessions.get_mut(&session) {
                 Some(s) if s.viewer == id || s.host == id => {
                     let other = if s.viewer == id { s.host } else { s.viewer };
+                    s.msgs += 1;
+                    s.bytes += payload.len() as u64;
                     hub.send(other, ServerMsg::Relay { session, payload });
                 }
                 _ => {

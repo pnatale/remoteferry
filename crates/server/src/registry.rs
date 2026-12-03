@@ -25,10 +25,86 @@ impl Registry {
                  pubkey    BLOB NOT NULL UNIQUE,
                  created   INTEGER NOT NULL,
                  last_seen INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS blocked (
+                 id      INTEGER PRIMARY KEY,
+                 reason  TEXT NOT NULL DEFAULT '',
+                 created INTEGER NOT NULL
              );",
         )?;
         Ok(Self { db: Mutex::new(db) })
     }
+
+    pub fn is_blocked(&self, id: u32) -> bool {
+        self.db
+            .lock()
+            .unwrap()
+            .query_row("SELECT 1 FROM blocked WHERE id = ?1", params![id], |_| Ok(()))
+            .optional()
+            .ok()
+            .flatten()
+            .is_some()
+    }
+
+    pub fn block(&self, id: u32, reason: &str) -> rusqlite::Result<()> {
+        self.db
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT OR REPLACE INTO blocked (id, reason, created) VALUES (?1, ?2, ?3)",
+                params![id, reason, now()],
+            )
+            .map(|_| ())
+    }
+
+    pub fn unblock(&self, id: u32) -> rusqlite::Result<()> {
+        self.db.lock().unwrap().execute("DELETE FROM blocked WHERE id = ?1", params![id]).map(|_| ())
+    }
+
+    /// Registered devices, devices seen in the last 1, 7 and 30 days, blocked devices.
+    pub fn counts(&self) -> rusqlite::Result<[i64; 5]> {
+        let db = self.db.lock().unwrap();
+        let t = now();
+        let mut out = [0i64; 5];
+        out[0] = db.query_row("SELECT COUNT(*) FROM devices", [], |r| r.get(0))?;
+        for (i, days) in [(1, 1), (2, 7), (3, 30)] {
+            out[i] = db.query_row(
+                "SELECT COUNT(*) FROM devices WHERE last_seen >= ?1",
+                params![t - days * 86400],
+                |r| r.get(0),
+            )?;
+        }
+        out[4] = db.query_row("SELECT COUNT(*) FROM blocked", [], |r| r.get(0))?;
+        Ok(out)
+    }
+
+    /// Most recently seen devices, optionally filtered by ID prefix, plus every blocked one.
+    pub fn list(&self, prefix: Option<&str>, limit: u32) -> rusqlite::Result<Vec<DeviceRow>> {
+        let db = self.db.lock().unwrap();
+        let pattern = format!("{}%", prefix.unwrap_or(""));
+        let mut stmt = db.prepare(
+            "SELECT d.id, d.created, d.last_seen, b.reason
+               FROM devices d LEFT JOIN blocked b ON b.id = d.id
+              WHERE CAST(d.id AS TEXT) LIKE ?1
+              ORDER BY (b.id IS NOT NULL) DESC, d.last_seen DESC
+              LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![pattern, limit], |r| {
+            Ok(DeviceRow { id: r.get(0)?, created: r.get(1)?, last_seen: r.get(2)?, blocked: r.get(3)? })
+        })?;
+        rows.collect()
+    }
+}
+
+pub struct DeviceRow {
+    pub id: u32,
+    pub created: i64,
+    pub last_seen: i64,
+    /// Reason, when the device is blocked.
+    pub blocked: Option<String>,
+}
+
+impl Registry {
 
     /// Return the ID bound to `pubkey`, allocating a new random one if needed.
     pub fn id_for(&self, pubkey: &[u8; 32]) -> rusqlite::Result<u32> {
@@ -74,5 +150,20 @@ mod tests {
         assert_ne!(a, b);
         assert_eq!(a, r.id_for(&[1; 32]).unwrap());
         assert!((100_000_000..1_000_000_000).contains(&a));
+    }
+
+    #[test]
+    fn blocking() {
+        let r = Registry::open(":memory:").unwrap();
+        let a = r.id_for(&[1; 32]).unwrap();
+        assert!(!r.is_blocked(a));
+        r.block(a, "abuse").unwrap();
+        assert!(r.is_blocked(a));
+        assert_eq!(r.counts().unwrap(), [1, 1, 1, 1, 1]);
+        let rows = r.list(None, 10).unwrap();
+        assert_eq!(rows[0].blocked.as_deref(), Some("abuse"));
+        assert_eq!(r.list(Some(&a.to_string()[..3]), 10).unwrap().len(), 1);
+        r.unblock(a).unwrap();
+        assert!(!r.is_blocked(a));
     }
 }
