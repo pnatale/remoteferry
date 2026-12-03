@@ -17,8 +17,10 @@ struct PasswordSheet: View {
                         .background(Theme.avatarBackground, in: RoundedRectangle(cornerRadius: 14))
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
-                        (Text("Password per \(req.name) ")
-                            + Text("(\(Core.formatId(req.id) ?? req.id))").font(Theme.mono(18, .semibold)))
+                        let shownId = Core.formatId(req.id) ?? req.id
+                        (req.name == shownId
+                            ? Text("Password per ") + Text(shownId).font(Theme.mono(19, .bold))
+                            : Text("Password per \(req.name) ") + Text("(\(shownId))").font(Theme.mono(18, .semibold)))
                             .font(.system(size: 19, weight: .bold))
                             .foregroundStyle(Theme.text)
                             .accessibilityAddTraits(.isHeader)
@@ -34,9 +36,9 @@ struct PasswordSheet: View {
                     HStack(spacing: 0) {
                         Group {
                             if reveal {
-                                TextField("", text: binding(\.password))
+                                TextField("", text: binding(\.password, req))
                             } else {
-                                SecureField("", text: binding(\.password))
+                                SecureField("", text: binding(\.password, req))
                             }
                         }
                         .font(Theme.mono(20))
@@ -65,7 +67,7 @@ struct PasswordSheet: View {
                     }
                 }
 
-                Toggle(isOn: binding(\.remember)) {
+                Toggle(isOn: binding(\.remember, req)) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Ricorda la password").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
                         Text("Salvata nel Portachiavi di questo dispositivo").font(.system(size: 13)).foregroundStyle(Theme.muted)
@@ -76,7 +78,7 @@ struct PasswordSheet: View {
                 HStack(spacing: 10) {
                     Button("Annulla") { model.cancelPassword() }
                         .buttonStyle(SecondaryButtonStyle(height: 52))
-                        .frame(maxWidth: .infinity)
+                        .fixedSize()
                     Button {
                         model.submitPassword()
                     } label: {
@@ -89,7 +91,6 @@ struct PasswordSheet: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(req.password.isEmpty || req.busy)
                     .frame(maxWidth: .infinity)
-                    .layoutPriority(1)
                 }
             }
             .padding(.horizontal, 20)
@@ -102,8 +103,10 @@ struct PasswordSheet: View {
         }
     }
 
-    private func binding<T>(_ path: WritableKeyPath<AppModel.PasswordRequest, T>) -> Binding<T> {
-        Binding(get: { model.passwordRequest![keyPath: path] },
+    /// The sheet can still draw once more after the request is gone (it closes
+    /// when the session opens): fall back to the last request it showed.
+    private func binding<T>(_ path: WritableKeyPath<AppModel.PasswordRequest, T>, _ last: AppModel.PasswordRequest) -> Binding<T> {
+        Binding(get: { model.passwordRequest?[keyPath: path] ?? last[keyPath: path] },
                 set: { if model.passwordRequest != nil { model.passwordRequest![keyPath: path] = $0 } })
     }
 }

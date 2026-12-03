@@ -254,12 +254,15 @@ struct ContactRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(contact.name).font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.text).lineLimit(1)
                         HStack(spacing: 0) {
+                            // The ID and the status never shrink: the time goes first.
                             Text(Core.formatId(contact.id) ?? contact.id).font(Theme.mono(13))
+                                .fixedSize()
                             if let isOnline {
                                 Text(" · ")
                                 Text(isOnline ? "Online" : "Offline")
                                     .fontWeight(.semibold)
                                     .foregroundStyle(isOnline ? Theme.ok : Theme.muted)
+                                    .fixedSize()
                             }
                             if let meta { Text(" · " + meta) }
                         }
