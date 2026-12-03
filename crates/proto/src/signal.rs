@@ -27,6 +27,9 @@ pub enum ClientMsg {
     /// Close a session.
     Close { session: u64 },
     Ping,
+    /// Which of these devices are online? Only for servers that announce
+    /// [`FEATURE_PRESENCE`]; at most [`PRESENCE_MAX_IDS`] IDs.
+    Presence { ids: Vec<u32> },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -35,7 +38,14 @@ pub enum ServerMsg {
     /// Random nonce (base64) to sign with the device key.
     Challenge { nonce: String },
     /// Authentication succeeded: this is the device's permanent ID.
-    Registered { id: u32, ice: IceConfig },
+    /// `features` lists optional client messages the server understands
+    /// (see [`FEATURE_PRESENCE`]); older servers send none.
+    Registered {
+        id: u32,
+        ice: IceConfig,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        features: Vec<String>,
+    },
     /// Answer to `Connect`: the session was created and the host notified.
     SessionOpened { session: u64, target: u32 },
     /// Sent to a host: a viewer wants to connect.
@@ -48,10 +58,16 @@ pub enum ServerMsg {
     /// The server's notices changed: fetch `/api/notices` again. Only sent to
     /// clients that announced [`FEATURE_NOTICES`].
     NoticesChanged,
+    /// Answer to [`ClientMsg::Presence`]: the asked devices that are online.
+    Presence { online: Vec<u32> },
 }
 
 /// Client feature: understands [`ServerMsg::NoticesChanged`].
 pub const FEATURE_NOTICES: &str = "notices";
+/// Server feature: answers [`ClientMsg::Presence`].
+pub const FEATURE_PRESENCE: &str = "presence";
+/// Most IDs one presence request may ask about.
+pub const PRESENCE_MAX_IDS: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -94,5 +110,14 @@ mod tests {
         let new = ClientMsg::Hello { version: 1, pubkey: "k".into(), features: vec![FEATURE_NOTICES.into()] };
         assert!(serde_json::to_string(&new).unwrap().contains(r#""features":["notices"]"#));
         assert_eq!(serde_json::to_string(&ServerMsg::NoticesChanged).unwrap(), r#"{"t":"notices_changed"}"#);
+    }
+
+    #[test]
+    fn registered_features_are_optional() {
+        // Servers up to 0.1.5 send no `features`.
+        let old: ServerMsg = serde_json::from_str(r#"{"t":"registered","id":5,"ice":{"servers":[]}}"#).unwrap();
+        assert!(matches!(old, ServerMsg::Registered { features, .. } if features.is_empty()));
+        let p: ClientMsg = serde_json::from_str(r#"{"t":"presence","ids":[1,2]}"#).unwrap();
+        assert!(matches!(p, ClientMsg::Presence { ids } if ids == vec![1, 2]));
     }
 }

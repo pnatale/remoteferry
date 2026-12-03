@@ -58,6 +58,8 @@ const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 const MAX_SESSIONS_PER_DEVICE: usize = 8;
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(90);
+/// A device may ask who is online at most once in this time.
+const PRESENCE_GAP: Duration = Duration::from_secs(10);
 
 struct Config {
     stun_urls: Vec<String>,
@@ -371,7 +373,12 @@ async fn handle(socket: WebSocket, app: Arc<App>, ip: IpAddr) -> Result<(), Stri
         return Err("blocked device".into());
     }
     let conn = app.next_conn.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    sink.send(send_now(ServerMsg::Registered { id, ice: ice_for(&app.cfg, id) }))
+    let registered = ServerMsg::Registered {
+        id,
+        ice: ice_for(&app.cfg, id),
+        features: vec![rf_proto::signal::FEATURE_PRESENCE.into()],
+    };
+    sink.send(send_now(registered))
         .await
         .map_err(|e| e.to_string())?;
 
@@ -403,6 +410,7 @@ async fn handle(socket: WebSocket, app: Arc<App>, ip: IpAddr) -> Result<(), Stri
         }
     });
 
+    let mut last_presence: Option<tokio::time::Instant> = None;
     let result = loop {
         let next = tokio::select! {
             r = tokio::time::timeout(IDLE_TIMEOUT, recv_msg(&mut stream)) => r,
@@ -464,6 +472,22 @@ async fn handle(socket: WebSocket, app: Arc<App>, ip: IpAddr) -> Result<(), Stri
                         hub.sessions.remove(&session);
                         hub.send(other, ServerMsg::SessionClosed { session, reason: "closed".into() });
                     }
+                }
+            }
+            ClientMsg::Presence { ids } => {
+                // Rate limited and capped: it answers whether a device is
+                // online, which the address book shows, and nothing more.
+                let now = tokio::time::Instant::now();
+                // Too soon: ignored without an error, which the client would
+                // take as the answer to a pending connect.
+                if !last_presence.is_some_and(|t| now.duration_since(t) < PRESENCE_GAP) {
+                    last_presence = Some(now);
+                    let online = ids
+                        .into_iter()
+                        .take(rf_proto::signal::PRESENCE_MAX_IDS)
+                        .filter(|i| *i != id && hub.online.contains_key(i))
+                        .collect();
+                    let _ = tx.try_send(ServerMsg::Presence { online });
                 }
             }
             ClientMsg::Hello { .. } | ClientMsg::Auth { .. } => {
