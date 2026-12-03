@@ -46,6 +46,11 @@ struct AppState {
     downloads: Mutex<HashMap<u32, Download>>,
     /// Host: sessions that asked for privacy mode (black screens here).
     privacy: Mutex<std::collections::HashSet<String>>,
+    /// Viewer: the password last used for each device, in memory only, so a
+    /// viewer window can reconnect after the remote computer restarts.
+    passwords: Mutex<HashMap<u32, String>>,
+    /// Viewer: reconnects in progress, device -> the viewer window's session.
+    reconnects: Mutex<HashMap<u32, String>>,
 }
 
 struct Download {
@@ -263,6 +268,18 @@ fn connect(state: State<AppState>, id: String, password: String) -> Result<(), S
     if password.is_empty() {
         return Err("password_required".into());
     }
+    state.passwords.lock().unwrap().insert(target, password.clone());
+    state.engine.connect(target, password);
+    Ok(())
+}
+
+/// Viewer window: connect again to the same device with the same password.
+/// The answer comes as a `viewer_reconnect` event for `session`.
+#[tauri::command]
+fn viewer_reconnect(state: State<AppState>, session: String, id: String) -> Result<(), String> {
+    let target = rf_core::parse_id(&id).ok_or("invalid_id")?;
+    let password = state.passwords.lock().unwrap().get(&target).cloned().ok_or("no_password")?;
+    state.reconnects.lock().unwrap().insert(target, session);
     state.engine.connect(target, password);
     Ok(())
 }
@@ -519,7 +536,32 @@ fn handle_event(app: &AppHandle, ev: CoreEvent) {
             );
             state.book.lock().unwrap().record(&rf_core::format_id(*target), host_name, host_os);
             let _ = app.emit("book", ());
-            open_viewer(app, &s, &format!("{} – {}", rf_core::format_id(*target), host_name));
+            // A reconnect goes to the window that asked for it.
+            let old = state.reconnects.lock().unwrap().remove(target);
+            match old {
+                Some(old) if app.get_webview_window(&format!("viewer-{old}")).is_some() => {
+                    let _ = app.emit("viewer_reconnect", serde_json::json!({ "old": old, "session": s }));
+                }
+                // The window was closed while it was reconnecting.
+                Some(_) => {
+                    state.offers.lock().unwrap().remove(&s);
+                    let engine = state.engine.clone();
+                    let session = *session;
+                    tauri::async_runtime::spawn(async move { engine.close(session).await });
+                    return;
+                }
+                None => open_viewer(app, &s, &format!("{} – {}", rf_core::format_id(*target), host_name)),
+            }
+        }
+        CoreEvent::ViewerFailed { target, reason, retry_after_secs } => {
+            if let Some(old) = state.reconnects.lock().unwrap().remove(target) {
+                // Only the viewer window that is retrying needs to know.
+                let _ = app.emit(
+                    "viewer_reconnect",
+                    serde_json::json!({ "old": old, "reason": reason, "retry_after_secs": retry_after_secs }),
+                );
+                return;
+            }
         }
         _ => {}
     }
@@ -560,6 +602,8 @@ fn main() {
                 offers: Mutex::new(HashMap::new()),
                 downloads: Mutex::new(HashMap::new()),
                 privacy: Mutex::new(Default::default()),
+                passwords: Mutex::new(HashMap::new()),
+                reconnects: Mutex::new(HashMap::new()),
             });
             tauri::async_runtime::spawn(async move {
                 while let Some(ev) = events.recv().await {
@@ -590,13 +634,11 @@ fn main() {
             #[cfg(debug_assertions)]
             if let Ok(spec) = std::env::var("RF_TEST_CONNECT") {
                 if let Some((id, pw)) = spec.split_once(':') {
-                    let engine = app.state::<AppState>().engine.clone();
+                    let handle = app.handle().clone();
                     let (id, pw) = (id.to_string(), pw.to_string());
                     tauri::async_runtime::spawn(async move {
                         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-                        if let Some(target) = rf_core::parse_id(&id) {
-                            engine.connect(target, pw);
-                        }
+                        let _ = connect(handle.state::<AppState>(), id, pw);
                     });
                 }
             }
@@ -627,6 +669,7 @@ fn main() {
             set_server,
             connect,
             viewer_offer,
+            viewer_reconnect,
             viewer_answer,
             close_session,
             request_permissions,

@@ -6,7 +6,19 @@ async fn main() {
     tracing_subscriber_init();
     let url = std::env::args().nth(1).unwrap_or("ws://127.0.0.1:21118/ws".into());
     let pw = std::env::var("RF_TEST_PASSWORD").unwrap_or("TestPassword1".into());
-    let (engine, mut rx) = Engine::start(url, DeviceKey::generate(), Some(PasswordVerifier::new(&pw)), "test-host".into());
+    // RF_TEST_KEY=<file>: keep the same device (and ID) across restarts.
+    let key = match std::env::var("RF_TEST_KEY") {
+        Ok(path) => match std::fs::read(&path).ok().and_then(|b| DeviceKey::from_bytes(&b).ok()) {
+            Some(k) => k,
+            None => {
+                let k = DeviceKey::generate();
+                std::fs::write(&path, k.to_bytes()).expect("write RF_TEST_KEY");
+                k
+            }
+        },
+        Err(_) => DeviceKey::generate(),
+    };
+    let (engine, mut rx) = Engine::start(url, key, Some(PasswordVerifier::new(&pw)), "test-host".into());
     println!("permissions: {:?}", rf_core::permissions::check());
     println!("monitors: {:?}", rf_core::monitors::list());
     println!("one-time password: {}", engine.one_time_password());

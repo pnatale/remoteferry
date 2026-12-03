@@ -9,6 +9,8 @@ const isMacViewer = /Mac/i.test(navigator.platform);
 let pc = null;
 let dc = null;
 let hostOs = "";
+/** The remote device's ID, for reconnecting. */
+let target = null;
 let ended = false;
 const pressed = new Set();
 
@@ -29,14 +31,92 @@ function send(obj) {
   if (dc && dc.readyState === "open") dc.send(JSON.stringify(obj));
 }
 
-function end(key) {
+/** End the session; `reconnect`: it ended unexpectedly, try again by itself. */
+function end(key, reconnect = false) {
   if (ended) return;
   ended = true;
   releaseAll();
   video.srcObject = null;
   notice(t(key));
   if (pc) pc.close();
+  if (!target) return;
+  if (reconnect) {
+    invoke("close_session", { session }).catch(() => {});
+    reconnectIn(1000);
+  } else {
+    offerReconnect();
+  }
 }
+
+// ---- reconnect: same device, same password (kept in memory by the app) ----
+// While the remote computer restarts it is offline for a minute or two: try
+// every 5 s, then every 15 s, for up to 10 minutes.
+const RETRY_FOR_MS = 10 * 60_000;
+const RETRY_STOP = new Set(["wrong_password", "too_many_attempts", "rejected", "bad_request", "no_password", "invalid_id"]);
+let retry = null;
+
+function noticeButton(label, onclick) {
+  const b = $("notice-btn");
+  b.hidden = !label;
+  if (label) {
+    b.textContent = label;
+    b.onclick = onclick;
+  }
+}
+
+function offerReconnect() {
+  noticeButton(t("viewer.reconnect"), () => {
+    retry = null;
+    reconnectIn(0);
+  });
+}
+
+function reconnectIn(ms) {
+  if (!retry) retry = { since: Date.now(), tries: 0, timer: null };
+  if (Date.now() - retry.since > RETRY_FOR_MS) {
+    retry = null;
+    notice(t("viewer.reconnect_gave_up"));
+    return offerReconnect();
+  }
+  notice(retry.tries ? t("viewer.reconnecting_n", { n: retry.tries + 1 }) : t("viewer.reconnecting"), true);
+  noticeButton(t("viewer.reconnect_stop"), () => {
+    clearTimeout(retry?.timer);
+    retry = null;
+    notice(t("viewer.lost"));
+    offerReconnect();
+  });
+  retry.timer = setTimeout(async () => {
+    if (!retry) return;
+    retry.tries++;
+    try {
+      await invoke("viewer_reconnect", { session, id: target });
+    } catch (err) {
+      reconnectFailed(String(err), 0);
+    }
+  }, ms);
+}
+
+function reconnectFailed(reason, waitSecs) {
+  if (!retry) return;
+  if (RETRY_STOP.has(reason)) {
+    retry = null;
+    notice(t(reason === "wrong_password" ? "viewer.reconnect_password" : "viewer.reconnect_gave_up"));
+    return noticeButton(null);
+  }
+  reconnectIn(Math.max(waitSecs * 1000, retry.tries < 12 ? 5000 : 15000));
+}
+
+listen("viewer_reconnect", ({ payload: ev }) => {
+  if (ev.old !== session) return;
+  if (!ev.session) return reconnectFailed(ev.reason, ev.retry_after_secs || 0);
+  if (!retry) {
+    // Stopped while the attempt was on its way.
+    invoke("close_session", { session: ev.session }).catch(() => {});
+    return;
+  }
+  // A fresh page for the new session: the window stays where it is.
+  location.replace(`viewer.html?session=${encodeURIComponent(ev.session)}`);
+});
 
 async function getOffer() {
   for (let i = 0; i < 20; i++) {
@@ -65,6 +145,7 @@ async function start() {
   const offer = await getOffer();
   if (!offer) return end("viewer.lost");
   hostOs = offer.host_os;
+  target = offer.target;
   $("title").textContent = `${offer.target} · ${offer.host_name}`;
   $("swap-wrap").hidden = !(isMacViewer && hostOs === "windows");
 
@@ -93,7 +174,7 @@ async function start() {
     dc.onclose = () => ($("chat-open").hidden = true);
   };
   pc.onconnectionstatechange = () => {
-    if (pc.connectionState === "failed") end("viewer.lost");
+    if (pc.connectionState === "failed") end("viewer.lost", true);
   };
 
   await pc.setRemoteDescription({ type: "offer", sdp: offer.sdp });
@@ -274,7 +355,9 @@ $("disconnect").onclick = async () => {
 
 listen("core", ({ payload: ev }) => {
   if (ev.type === "viewer_closed" && ev.session === session) {
-    end(ev.reason === "connection_lost" ? "viewer.lost" : "viewer.closed");
+    // Closed on purpose by either side: offer a button. Lost: try again.
+    const onPurpose = ["closed_by_viewer", "closed_by_host", "closed"].includes(ev.reason);
+    end(onPurpose ? "viewer.closed" : "viewer.lost", !onPurpose);
   }
 });
 
