@@ -50,6 +50,14 @@ pub enum CoreEvent {
     },
     /// The server published or removed a notice.
     NoticesChanged,
+    /// Host side: the viewer sent a chat message.
+    HostChat {
+        #[serde(serialize_with = "as_str")]
+        session: u64,
+        text: String,
+    },
+    /// Answer to [`Engine::presence`]: the asked devices that are online.
+    Presence { online: Vec<u32> },
 }
 
 /// Session IDs are 64-bit: send them to JavaScript as strings.
@@ -88,6 +96,8 @@ pub(crate) enum SessionInput {
     Answer(String),
     /// Close from this side.
     Close,
+    /// Host: a chat message to send to the viewer.
+    Chat(String),
 }
 
 pub(crate) struct Shared {
@@ -219,6 +229,7 @@ impl Engine {
                         }
                     }
                     ServerMsg::NoticesChanged => s.emit(CoreEvent::NoticesChanged),
+                    ServerMsg::Presence { online } => s.emit(CoreEvent::Presence { online }),
                     ServerMsg::Error { code, message } => {
                         debug!("server error {code:?}: {message}");
                         // Errors answer the oldest pending connect, if any.
@@ -259,6 +270,28 @@ impl Engine {
         self.shared.passwords.write().unwrap().permanent = verifier;
     }
 
+    /// Ask which of `ids` are online; the answer arrives as
+    /// [`CoreEvent::Presence`]. Returns false when the server cannot answer
+    /// (offline, or a server older than presence).
+    pub fn presence(&self, mut ids: Vec<u32>) -> bool {
+        let supported = matches!(
+            self.shared.signal.status(),
+            signaling::Status::Online { features, .. }
+                if features.iter().any(|f| f == rf_proto::signal::FEATURE_PRESENCE)
+        );
+        if !supported {
+            return false;
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        ids.truncate(rf_proto::signal::PRESENCE_MAX_IDS);
+        let s = self.shared.clone();
+        self.shared.rt.clone().spawn(async move {
+            s.signal.send(ClientMsg::Presence { ids }).await;
+        });
+        true
+    }
+
     /// Viewer: connect to `target` with `password`. Progress arrives as events.
     pub fn connect(&self, target: u32, password: String) {
         let s = self.shared.clone();
@@ -293,6 +326,14 @@ impl Engine {
         let tx = self.shared.sessions.lock().unwrap().get(&session).cloned();
         if let Some(tx) = tx {
             let _ = tx.send(SessionInput::Answer(sdp)).await;
+        }
+    }
+
+    /// Host: send a chat message to the viewer of `session`.
+    pub async fn host_chat(&self, session: u64, text: String) {
+        let tx = self.shared.sessions.lock().unwrap().get(&session).cloned();
+        if let Some(tx) = tx {
+            let _ = tx.send(SessionInput::Chat(text)).await;
         }
     }
 

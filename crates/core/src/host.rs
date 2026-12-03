@@ -98,7 +98,7 @@ pub(crate) async fn recv_hs(rx: &mut mpsc::Receiver<SessionInput>, timeout: Dura
             Err(_) => return Err("timeout".into()),
             Ok(None) | Ok(Some(SessionInput::Close)) => return Err("closed".into()),
             Ok(Some(SessionInput::Closed(r))) => return Err(r),
-            Ok(Some(SessionInput::Answer(_))) => continue,
+            Ok(Some(SessionInput::Answer(_))) | Ok(Some(SessionInput::Chat(_))) => continue,
             Ok(Some(SessionInput::Relay(p))) => {
                 return serde_json::from_str(&p).map_err(|_| "protocol_error".to_string())
             }
@@ -205,7 +205,13 @@ enum ControlMsg {
     /// The viewer's quality preference.
     #[serde(rename = "quality")]
     Quality { m: Mode },
+    /// A chat message from the viewer.
+    #[serde(rename = "chat")]
+    Chat { text: String },
 }
+
+/// Longest chat message, in characters.
+const CHAT_MAX_CHARS: usize = 2000;
 
 async fn session_inner(
     shared: &Arc<Shared>,
@@ -324,6 +330,10 @@ async fn session_inner(
                     }
                 }
                 Some(SessionInput::Answer(_)) => {}
+                Some(SessionInput::Chat(text)) => {
+                    let text: String = text.chars().take(CHAT_MAX_CHARS).collect();
+                    let _ = dc.send_text(serde_json::json!({ "t": "chat", "text": text }).to_string()).await;
+                }
             },
             state = state_rx.recv() => match state {
                 Some(RTCPeerConnectionState::Failed) | Some(RTCPeerConnectionState::Closed) | None => {
@@ -380,11 +390,19 @@ async fn session_inner(
                     match msg {
                         ControlMsg::Hello => {
                             let _ = dc.send_text(monitors_msg(active)).await;
+                            // What this host understands beyond the basics (older hosts send nothing).
+                            let _ = dc.send_text(serde_json::json!({ "t": "caps", "chat": true }).to_string()).await;
                             if !crate::permissions::check().accessibility {
                                 let _ = dc.send_text(serde_json::json!({ "t": "error", "code": "input_permission" }).to_string()).await;
                             }
                         }
                         ControlMsg::Keyframe => force_kf.store(true, Ordering::Relaxed),
+                        ControlMsg::Chat { text } => {
+                            let text: String = text.chars().take(CHAT_MAX_CHARS).collect();
+                            if !text.trim().is_empty() {
+                                shared.emit(CoreEvent::HostChat { session, text });
+                            }
+                        }
                         ControlMsg::Pong { n } => control.pong(n, Instant::now()),
                         ControlMsg::Quality { m } => {
                             info!("quality mode: {m:?}");

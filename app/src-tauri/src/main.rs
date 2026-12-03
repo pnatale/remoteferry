@@ -172,6 +172,14 @@ fn set_language(state: State<AppState>, language: String) -> Result<(), String> 
     Ok(())
 }
 
+/// Ask the server which of these IDs are online; the answer arrives as the
+/// core event `presence`. False when the server cannot tell.
+#[tauri::command]
+fn presence(state: State<AppState>, ids: Vec<String>) -> bool {
+    let ids: Vec<u32> = ids.iter().filter_map(|i| rf_core::parse_id(i)).collect();
+    !ids.is_empty() && state.engine.presence(ids)
+}
+
 #[tauri::command]
 fn regenerate_password(state: State<AppState>) -> String {
     state.engine.regenerate_one_time()
@@ -268,6 +276,17 @@ async fn close_session(state: State<'_, AppState>, session: String) -> Result<()
     Ok(())
 }
 
+/// Host: chat message to the person controlling this computer.
+#[tauri::command]
+async fn host_chat(state: State<'_, AppState>, session: String, text: String) -> Result<(), String> {
+    let s: u64 = session.parse().map_err(|_| "bad session")?;
+    if text.trim().is_empty() {
+        return Ok(());
+    }
+    state.engine.host_chat(s, text).await;
+    Ok(())
+}
+
 #[tauri::command]
 fn request_permissions() {
     permissions::request();
@@ -315,6 +334,8 @@ fn handle_event(app: &AppHandle, ev: CoreEvent) {
                 show_main(app);
             }
         }
+        // A message from the person controlling this computer: make sure it is seen.
+        CoreEvent::HostChat { .. } => show_main(app),
         CoreEvent::HostSessionEnded { session, .. } => {
             let s = session.to_string();
             state.host_sessions.lock().unwrap().retain(|h| h.session != s);
@@ -447,6 +468,8 @@ fn main() {
             delete_contact,
             forget_recent,
             open_external,
+            presence,
+            host_chat,
             quit
         ])
         .build(tauri::generate_context!())

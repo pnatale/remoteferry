@@ -14,7 +14,8 @@ use tracing::{debug, info, warn};
 #[derive(Debug, Clone, PartialEq)]
 pub enum Status {
     Connecting,
-    Online { id: u32, ice: IceConfig },
+    /// `features`: optional messages the server understands.
+    Online { id: u32, ice: IceConfig, features: Vec<String> },
     /// Could not reach or authenticate with the server; `reason` is technical.
     Offline { reason: String },
 }
@@ -123,9 +124,9 @@ async fn run_once(
         .await
         .map_err(|e| e.to_string())?;
     match next(&mut stream).await? {
-        Some(ServerMsg::Registered { id, ice }) => {
+        Some(ServerMsg::Registered { id, ice, features }) => {
             info!("online as {}", rf_proto::format_id(id));
-            let _ = status_tx.send(Status::Online { id, ice });
+            let _ = status_tx.send(Status::Online { id, ice, features });
         }
         Some(ServerMsg::Error { message, .. }) => return Err(message),
         other => return Err(format!("unexpected: {other:?}")),

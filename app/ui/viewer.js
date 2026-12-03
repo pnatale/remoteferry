@@ -87,6 +87,7 @@ async function start() {
       send({ t: "kf" });
     };
     dc.onmessage = (m) => onControl(JSON.parse(m.data));
+    dc.onclose = () => ($("chat-open").hidden = true);
   };
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === "failed") end("viewer.lost");
@@ -99,7 +100,11 @@ async function start() {
 }
 
 function onControl(msg) {
-  if (msg.t === "ping") {
+  if (msg.t === "caps") {
+    $("chat-open").hidden = !msg.chat;
+  } else if (msg.t === "chat") {
+    chatAdd(String(msg.text || ""), false);
+  } else if (msg.t === "ping") {
     send({ t: "pong", n: msg.n });
   } else if (msg.t === "stats") {
     const mbps = (msg.kbps / 1000).toFixed(msg.kbps < 10000 ? 1 : 0);
@@ -179,7 +184,51 @@ function mapCode(code) {
   return code;
 }
 
+// ---- chat (hosts from 0.1.6 announce it with {t:"caps", chat:true}) ----
+let chatUnread = 0;
+function chatAdd(text, mine) {
+  const log = $("chat-log");
+  const m = document.createElement("div");
+  m.className = "chat-msg" + (mine ? " mine" : "");
+  m.textContent = text;
+  const time = document.createElement("small");
+  time.textContent = new Date().toLocaleTimeString(window.rfLang === "it" ? "it-IT" : "en-US", { hour: "2-digit", minute: "2-digit" });
+  m.append(time);
+  log.append(m);
+  log.scrollTop = log.scrollHeight;
+  if (!mine && $("chat").hidden) {
+    chatUnread++;
+    $("chat-badge").textContent = String(Math.min(chatUnread, 9));
+    $("chat-badge").hidden = false;
+    $("chat-open").hidden = false;
+  }
+}
+function chatShow(show) {
+  $("chat").hidden = !show;
+  if (show) {
+    releaseAll();
+    chatUnread = 0;
+    $("chat-badge").hidden = true;
+    $("chat-input").focus();
+  } else {
+    video.focus();
+  }
+}
+$("chat-open").onclick = () => chatShow($("chat").hidden);
+$("chat-close").onclick = () => chatShow(false);
+$("chat-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("chat-input").value.trim();
+  if (!text || !dc || dc.readyState !== "open") return;
+  send({ t: "chat", text });
+  chatAdd(text, true);
+  $("chat-input").value = "";
+});
+/** Keys typed in the chat stay in the chat. */
+const inChat = (e) => e.target instanceof Element && e.target.closest("#chat");
+
 window.addEventListener("keydown", (e) => {
+  if (inChat(e)) return;
   if (ended || !video.srcObject) return;
   e.preventDefault();
   const c = mapCode(e.code);
@@ -187,6 +236,7 @@ window.addEventListener("keydown", (e) => {
   send({ t: "k", c, d: true });
 });
 window.addEventListener("keyup", (e) => {
+  if (inChat(e)) return;
   if (ended || !video.srcObject) return;
   e.preventDefault();
   const c = mapCode(e.code);

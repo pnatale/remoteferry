@@ -11,6 +11,9 @@
     .toolbar .btn { padding: 5px 10px; font-size: 12px; }
     .toolbar .btn.secondary { color: #fff; border-color: rgba(255,255,255,.25); }
     .toolbar .btn.active { background: var(--orange); border-color: var(--orange); }
+    .chat-toggle { position: relative; }
+    .chat-toggle .badge { top: -6px; right: -6px; }
+    #stage .chat-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(320px, 90%); border-radius: 0; border-width: 0 0 0 1px; z-index: 3; }
     .toolbar label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
     #stage { flex: 1; position: relative; overflow: hidden; }
     video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; outline: none; cursor: default; }
@@ -40,6 +43,7 @@
       <option value="speed" data-i18n="viewer.quality_speed"></option>
       <option value="smooth" data-i18n="viewer.quality_smooth"></option>
     </select>
+    <button class="btn secondary chat-toggle" id="chat-open" hidden><span data-i18n="chat.title"></span><span class="badge" id="chat-badge" hidden></span></button>
     <button class="btn secondary" id="fullscreen" data-i18n="viewer.fullscreen"></button>
     <button class="btn danger" id="disconnect" data-i18n="viewer.disconnect"></button>
   </div>
@@ -47,6 +51,14 @@
     <video id="video" autoplay playsinline muted tabindex="0"></video>
     <div class="notice" id="notice"><div class="spinner"></div><div id="notice-text"></div></div>
     <div class="warn" id="warn" hidden></div>
+    <aside class="chat-panel" id="chat" hidden>
+      <header><strong data-i18n="chat.title"></strong><button type="button" class="icon-btn" id="chat-close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+      <div class="chat-log" id="chat-log"></div>
+      <form class="chat-form" id="chat-form">
+        <input class="input" id="chat-input" maxlength="2000" autocomplete="off" data-i18n-placeholder="chat.placeholder" data-i18n-title="chat.placeholder" />
+        <button class="btn" type="submit" data-i18n="chat.send"></button>
+      </form>
+    </aside>
   </div>
 </body>
 </html>

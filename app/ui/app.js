@@ -4,6 +4,67 @@ const $ = (id) => document.getElementById(id);
 
 let state = null;
 let otpVisible = false;
+/** When each incoming session was first seen (session id -> ms). */
+const sessionSince = new Map();
+
+function elapsed(ms) {
+  const m = Math.floor(ms / 60000);
+  return m < 1 ? t("session.just_started") : m < 60 ? t("session.minutes", { n: m }) : t("session.hours", { h: Math.floor(m / 60), m: m % 60 });
+}
+
+const ICON_OK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+const ICON_WARN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
+const ICON_DL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>';
+const ICON_SCREEN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>';
+
+/** The "Status" card: macOS permissions and a newer version. Shown only when something needs attention. */
+function renderStatus() {
+  if (!state) return;
+  const list = $("status-list");
+  list.innerHTML = "";
+  let problems = 0;
+  if (state.os === "macos") {
+    for (const [ok, key] of [[state.permissions.screen_recording, "settings.perm_screen"], [state.permissions.accessibility, "settings.perm_input"]]) {
+      const row = document.createElement("div");
+      row.className = "status-row";
+      const ico = document.createElement("i");
+      ico.className = ok ? "ok" : "warn";
+      ico.innerHTML = ok ? ICON_OK : ICON_WARN;
+      const label = document.createElement("span");
+      label.textContent = t(key);
+      row.append(ico, label);
+      if (ok) {
+        const note = document.createElement("small");
+        note.textContent = t("settings.perm_ok");
+        row.append(note);
+      } else {
+        problems++;
+        const b = document.createElement("button");
+        b.className = "btn secondary small";
+        b.textContent = t("settings.perm_grant");
+        b.onclick = () => invoke("request_permissions");
+        row.append(b);
+      }
+      list.append(row);
+    }
+  }
+  if (update) {
+    problems++;
+    const row = document.createElement("div");
+    row.className = "status-row boxed";
+    const ico = document.createElement("i");
+    ico.innerHTML = ICON_DL;
+    const label = document.createElement("span");
+    label.textContent = t("status_card.update", { v: update.version });
+    const b = document.createElement("button");
+    b.className = "btn small";
+    b.textContent = t("notices.download");
+    b.onclick = () => invoke("open_external", { url: "https://remoteferry.com/" });
+    row.append(ico, label, b);
+    list.append(row);
+  }
+  $("status-card").hidden = problems === 0;
+}
 let pendingTarget = null;
 let toastTimer = null;
 
@@ -36,23 +97,67 @@ function render() {
   $("status-text").title = s.status_detail || "";
   $("my-id").textContent = s.id || "— — —";
   $("otp").textContent = otpVisible ? s.one_time_password : "••••••••";
-  $("toggle-otp").textContent = t(otpVisible ? "device.hide" : "device.show");
+  const eye = $("toggle-otp");
+  eye.classList.toggle("off", otpVisible);
+  eye.title = t(otpVisible ? "device.hide" : "device.show");
+  eye.setAttribute("aria-label", eye.title);
+  $("home-version").textContent = t("home.footer", { v: s.version });
+
+  // Unattended access and start at login, at a glance (click: settings).
+  for (const [id, on, key] of [["chip-unattended", s.unattended, "unattended"], ["chip-autostart", s.autostart, "autostart"]]) {
+    const c = $(id);
+    c.classList.toggle("on", on);
+    c.textContent = t(`chips.${key}_${on ? "on" : "off"}`);
+  }
 
   // People connected to this device.
   const box = $("sessions");
   box.innerHTML = "";
+  const now = Date.now();
   for (const h of s.host_sessions) {
-    const div = document.createElement("div");
-    div.className = "banner";
-    const span = document.createElement("span");
-    span.textContent = t(h.unattended ? "session.controlled_unattended" : "session.controlled", { id: h.from });
+    if (!sessionSince.has(h.session)) sessionSince.set(h.session, now);
+    const card = document.createElement("section");
+    card.className = "session-card";
+    const ico = document.createElement("span");
+    ico.className = "session-ico";
+    ico.innerHTML = ICON_SCREEN;
+    const txt = document.createElement("div");
+    txt.className = "txt";
+    const title = document.createElement("strong");
+    title.textContent = t("session.in_progress");
+    const who = document.createElement("small");
+    const name = book.contacts.find((c) => c.id === h.from)?.name;
+    const from = name ? `${name} · ${h.from}` : h.from;
+    who.textContent = t(h.unattended ? "session.controlled_unattended" : "session.controlled", { id: from }) + " · " + elapsed(now - sessionSince.get(h.session));
+    txt.append(title, who);
+    const chat = document.createElement("button");
+    chat.className = "btn secondary chat-toggle";
+    chat.textContent = t("chat.title");
+    const unread = hostChat.unread.get(h.session) || 0;
+    if (unread) {
+      const badge = document.createElement("span");
+      badge.className = "badge";
+      badge.textContent = String(Math.min(unread, 9));
+      chat.append(badge);
+    }
+    chat.onclick = () => openHostChat(hostChat.open === h.session ? null : h.session);
     const btn = document.createElement("button");
-    btn.className = "btn small";
+    btn.className = "btn secondary";
     btn.textContent = t("session.disconnect");
     btn.onclick = () => invoke("close_session", { session: h.session });
-    div.append(span, btn);
-    box.append(div);
+    card.append(ico, txt, chat, btn);
+    box.append(card);
   }
+  for (const k of [...sessionSince.keys()]) if (!s.host_sessions.some((h) => h.session === k)) sessionSince.delete(k);
+  for (const k of [...hostChat.logs.keys()]) {
+    if (!s.host_sessions.some((h) => h.session === k)) {
+      hostChat.logs.delete(k);
+      hostChat.unread.delete(k);
+      if (hostChat.open === k) openHostChat(null);
+    }
+  }
+
+  renderStatus();
 
   // Settings.
   $("lang-select").value = s.language;
@@ -105,7 +210,61 @@ $("welcome-grant").onclick = () => {
 };
 $("welcome-later").onclick = () => ($("welcome").hidden = true);
 
+// ---- chat with the person controlling this computer ----
+const hostChat = { logs: new Map(), unread: new Map(), open: null };
+function hostChatLog(session) {
+  if (!hostChat.logs.has(session)) hostChat.logs.set(session, []);
+  return hostChat.logs.get(session);
+}
+function drawHostChat() {
+  const panel = $("host-chat");
+  panel.hidden = !hostChat.open;
+  if (!hostChat.open) return;
+  const h = state?.host_sessions.find((x) => x.session === hostChat.open);
+  const name = h && book.contacts.find((c) => c.id === h.from)?.name;
+  $("host-chat-title").textContent = t("chat.with", { who: name || h?.from || "" });
+  const log = $("host-chat-log");
+  log.innerHTML = "";
+  for (const m of hostChatLog(hostChat.open)) {
+    const div = document.createElement("div");
+    div.className = "chat-msg" + (m.mine ? " mine" : "");
+    div.textContent = m.text;
+    const time = document.createElement("small");
+    time.textContent = new Date(m.at).toLocaleTimeString(window.rfLang === "it" ? "it-IT" : "en-US", { hour: "2-digit", minute: "2-digit" });
+    div.append(time);
+    log.append(div);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+function openHostChat(session) {
+  hostChat.open = session;
+  if (session) hostChat.unread.delete(session);
+  drawHostChat();
+  if (state) render();
+  if (session) $("host-chat-input").focus();
+}
+$("host-chat-close").onclick = () => openHostChat(null);
+$("host-chat-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("host-chat-input").value.trim();
+  if (!text || !hostChat.open) return;
+  $("host-chat-input").value = "";
+  hostChatLog(hostChat.open).push({ text, mine: true, at: Date.now() });
+  drawHostChat();
+  try {
+    await invoke("host_chat", { session: hostChat.open, text });
+  } catch (err) {
+    toast(String(err), true);
+  }
+});
+
 // ---- this device ----
+for (const id of ["chip-unattended", "chip-autostart"]) {
+  $(id).onclick = () => {
+    $("settings").hidden = false;
+    refresh();
+  };
+}
 $("toggle-otp").onclick = () => {
   otpVisible = !otpVisible;
   render();
@@ -266,6 +425,7 @@ function ago(ts) {
   if (s < 60) return t("book.just_now");
   if (s < 3600) return t("book.minutes_ago", { n: Math.floor(s / 60) });
   if (s < 86400) return t("book.hours_ago", { n: Math.floor(s / 3600) });
+  if (s < 86400 * 2) return t("book.yesterday");
   if (s < 86400 * 7) return t("book.days_ago", { n: Math.floor(s / 86400) });
   return new Date(ts * 1000).toLocaleDateString(window.rfLang === "it" ? "it-IT" : "en-US");
 }
@@ -275,13 +435,34 @@ async function loadBook() {
     book = await invoke("get_book");
   } catch {}
   renderBook();
+  if (state) render(); // session cards show contact names
+  askPresence(true);
 }
+
+// Which address-book and recent devices are online. The server answers at
+// most every 10 s; ask every 30 s while the window is in view.
+const presence = { online: new Set(), known: false, last: 0 };
+async function askPresence(force = false) {
+  if (!state || state.status !== "online" || document.hidden) return;
+  const now = Date.now();
+  if (now - presence.last < (force ? 11_000 : 30_000)) return;
+  const ids = [...new Set([...book.contacts, ...book.recent].map((x) => x.id))];
+  if (!ids.length) return;
+  presence.last = now;
+  try {
+    if (!(await invoke("presence", { ids })) && presence.known) {
+      presence.known = false;
+      renderBook();
+    }
+  } catch {}
+}
+setInterval(askPresence, 30_000);
 
 function renderBook() {
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === bookTab));
   const total = book.contacts.length + book.recent.length;
-  $("book-search").hidden = total < 6;
-  const q = $("book-search").hidden ? "" : $("book-search").value.trim().toLowerCase();
+  $("search-box").hidden = total < 6;
+  const q = $("search-box").hidden ? "" : $("book-search").value.trim().toLowerCase();
   const qDigits = q.replace(/\D/g, "");
   const contacts = new Map(book.contacts.map((c) => [c.id, c]));
   const items = (bookTab === "recent" ? book.recent : book.contacts).filter((x) => {
@@ -311,22 +492,39 @@ function renderBook() {
     const av = document.createElement("div");
     av.className = "avatar";
     av.textContent = initials(name, x.id);
+    const on = presence.online.has(x.id);
+    if (presence.known) {
+      const dot = document.createElement("span");
+      dot.className = "presence" + (on ? " on" : "");
+      av.append(dot);
+    }
 
     const who = document.createElement("div");
     who.className = "who";
     const b = document.createElement("b");
     b.textContent = name || x.id;
     const small = document.createElement("small");
-    const mono = document.createElement("span");
-    mono.className = "mono";
-    mono.textContent = x.id;
-    if (name) small.append(mono);
-    else b.classList.add("mono");
+    if (!name) b.classList.add("mono");
     const extra =
       bookTab === "recent"
         ? [ago(x.last), x.count > 1 ? t("book.times", { n: x.count }) : ""].filter(Boolean).join(" · ")
         : contact?.note || "";
-    if (extra) small.append(name ? ` · ${extra}` : extra);
+    // "ID · Online · 5 min ago": each part only when there is one.
+    const parts = [];
+    if (name) {
+      const mono = document.createElement("span");
+      mono.className = "mono";
+      mono.textContent = x.id;
+      parts.push(mono);
+    }
+    if (presence.known) {
+      const st = document.createElement("span");
+      if (on) st.className = "state-on";
+      st.textContent = t(on ? "book.online" : "book.offline");
+      parts.push(st);
+    }
+    if (extra) parts.push(extra);
+    parts.forEach((part, i) => small.append(...(i ? [" · ", part] : [part])));
     who.append(b, small);
 
     const tools = document.createElement("div");
@@ -341,7 +539,15 @@ function renderBook() {
     } else {
       tools.append(iconButton("pencil", t("book.edit"), () => openEditor(x.id, contact.name, contact.note)));
     }
-    row.append(av, who, tools);
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "connect-btn";
+    go.textContent = t("book.connect");
+    go.onclick = (e) => {
+      e.stopPropagation();
+      askPassword(x.id);
+    };
+    row.append(av, who, tools, go);
     list.append(row);
   }
   if (bookTab === "recent" && book.recent.length && !q) {
@@ -453,6 +659,7 @@ async function fetchNotices(force = false) {
         const rel = await r.json();
         const v = String(rel.tag_name || "").replace(/^v/, "");
         update = v && newerVersion(v, state.version) ? { version: v, url: rel.html_url } : null;
+        renderStatus();
       }
     } catch {}
   }
@@ -542,6 +749,17 @@ listen("core", ({ payload: ev }) => {
     case "viewer_offer":
       $("toast").hidden = true;
       break;
+    case "host_chat":
+      hostChatLog(ev.session).push({ text: ev.text, mine: false, at: Date.now() });
+      if (hostChat.open === ev.session) drawHostChat();
+      else if (!hostChat.open) openHostChat(ev.session);
+      else hostChat.unread.set(ev.session, (hostChat.unread.get(ev.session) || 0) + 1);
+      break;
+    case "presence":
+      presence.online = new Set(ev.online.map(formatId));
+      presence.known = true;
+      renderBook();
+      return;
     case "notices_changed":
       // Spread the requests of all the apps over a few seconds.
       setTimeout(() => fetchNotices(true), Math.random() * 5000);
@@ -554,6 +772,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
   refresh();
   fetchNotices();
+  askPresence(true);
 });
 setInterval(refresh, 5000);
 refresh().then(() => {

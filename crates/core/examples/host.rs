@@ -12,6 +12,10 @@ async fn main() {
     println!("one-time password: {}", engine.one_time_password());
     while let Some(ev) = rx.recv().await {
         println!("event: {ev:?}");
+        // Answer chat messages, to try the chat from a viewer.
+        if let rf_core::CoreEvent::HostChat { session, text } = &ev {
+            engine.host_chat(*session, format!("Ricevuto: {text}")).await;
+        }
     }
 }
 

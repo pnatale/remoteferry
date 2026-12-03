@@ -115,6 +115,8 @@ async fn inner(
                 return Ok("closed_by_viewer".into());
             }
             Some(SessionInput::Closed(r)) => return Ok(r),
+            // The viewer's chat goes over the data channel, from the window.
+            Some(SessionInput::Chat(_)) => {}
             Some(SessionInput::Answer(sdp)) => {
                 send_secure(shared, session, &mut channel, &SecureMsg::Answer { sdp }).await;
             }
