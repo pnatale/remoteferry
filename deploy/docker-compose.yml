@@ -48,8 +48,6 @@ services:
       - --denied-peer-ip=192.168.0.0-192.168.255.255
       - --denied-peer-ip=127.0.0.0-127.255.255.255
       - --fingerprint
-      - --no-tls
-      - --no-dtls
 
 volumes:
   rf-data:
