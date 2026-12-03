@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
 
 jobs:
   test:
@@ -32,3 +34,19 @@ jobs:
       - name: Build app
         if: runner.os != 'Linux'
         run: cargo build -p remoteferry
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      # Fails on known vulnerabilities (RustSec advisory database); warnings
+      # about unmaintained crates are shown but do not fail the build.
+      - name: cargo audit
+        run: cargo audit
+      - name: npm audit (app)
+        run: npm audit --omit=dev --audit-level=high --prefix app

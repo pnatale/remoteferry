@@ -166,6 +166,7 @@ struct App {
     ip_limiter: RateLimiter<IpAddr>,
     connect_limiter: RateLimiter<u32>,
     target_limiter: RateLimiter<u32>,
+    register_limiter: RateLimiter<IpAddr>,
     next_conn: AtomicU64,
     started: Instant,
     counters: Counters,
@@ -216,6 +217,9 @@ async fn main() {
         connect_limiter: RateLimiter::new(20, Duration::from_secs(60)),
         // ...and a host may be targeted 30 times per minute overall.
         target_limiter: RateLimiter::new(30, Duration::from_secs(60)),
+        // New devices (IDs) registered from one IP: 20 per hour, so the
+        // registry cannot be flooded with throwaway keys.
+        register_limiter: RateLimiter::new(20, Duration::from_secs(3600)),
         next_conn: 1.into(),
         started: Instant::now(),
         counters: Counters::default(),
@@ -229,6 +233,7 @@ async fn main() {
             cleaner.ip_limiter.cleanup();
             cleaner.connect_limiter.cleanup();
             cleaner.target_limiter.cleanup();
+            cleaner.register_limiter.cleanup();
             cleaner.admin.limiter.cleanup();
         }
     });
@@ -354,6 +359,11 @@ async fn handle(socket: WebSocket, app: Arc<App>, ip: IpAddr) -> Result<(), Stri
             return Err("bad signature".into());
         }
     };
+    if !app.registry.is_known(&pk) && !app.register_limiter.check(ip) {
+        bump(&app.counters.rate_limited);
+        let _ = sink.send(send_now(err(ErrorCode::RateLimited, "too many new devices from this address"))).await;
+        return Err("registration rate limited".into());
+    }
     let id = app.registry.id_for(&pk).map_err(|e| e.to_string())?;
     if app.registry.is_blocked(id) {
         bump(&app.counters.blocked_rejected);

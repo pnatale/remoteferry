@@ -210,6 +210,7 @@ $("perm-save").onclick = async () => {
   const a = $("perm-pw").value;
   const b = $("perm-pw2").value;
   if (a.length < 10) return toast(errorText("password_too_short"), true);
+  if (new Set(a).size < 5 || /^\d+$/.test(a)) return toast(errorText("password_too_weak"), true);
   if (a !== b) return toast(errorText("password_mismatch"), true);
   $("perm-save").disabled = true;
   try {

@@ -174,6 +174,18 @@ pub struct DeviceRow {
 
 impl Registry {
 
+    /// Whether `pubkey` already has an ID.
+    pub fn is_known(&self, pubkey: &[u8; 32]) -> bool {
+        self.db
+            .lock()
+            .unwrap()
+            .query_row("SELECT 1 FROM devices WHERE pubkey = ?1", params![pubkey.as_slice()], |_| Ok(()))
+            .optional()
+            .ok()
+            .flatten()
+            .is_some()
+    }
+
     /// Return the ID bound to `pubkey`, allocating a new random one if needed.
     pub fn id_for(&self, pubkey: &[u8; 32]) -> rusqlite::Result<u32> {
         let db = self.db.lock().unwrap();

@@ -65,6 +65,13 @@ struct StateView {
     notices_url: Option<String>,
 }
 
+/// Passwords that are long enough but trivial to guess: only digits, or
+/// fewer than 5 different characters (`aaaaaaaaaa`, `abababababab`).
+fn is_weak_password(p: &str) -> bool {
+    let distinct: std::collections::HashSet<char> = p.chars().collect();
+    distinct.len() < 5 || p.chars().all(|c| c.is_ascii_digit())
+}
+
 /// `wss://host/ws` -> `https://host/api/notices`.
 fn notices_url(server: &str) -> Option<String> {
     let (scheme, rest) = if let Some(r) = server.strip_prefix("wss://") {
@@ -183,6 +190,9 @@ async fn set_unattended(
         Some(p) => {
             if p.chars().count() < 10 {
                 return Err("password_too_short".into());
+            }
+            if is_weak_password(&p) {
+                return Err("password_too_weak".into());
             }
             // Argon2 is slow on purpose: run it off the UI thread.
             Some(tauri::async_runtime::spawn_blocking(move || PasswordVerifier::new(&p)).await.map_err(|e| e.to_string())?)
@@ -453,6 +463,14 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn weak_passwords() {
+        assert!(super::is_weak_password("1234567890"));
+        assert!(super::is_weak_password("aaaaaaaaaaaa"));
+        assert!(super::is_weak_password("abababababab"));
+        assert!(!super::is_weak_password("Rossi-2026!x"));
+    }
+
     #[test]
     fn notices_url() {
         assert_eq!(super::notices_url("wss://connect.remoteferry.com/ws").as_deref(), Some("https://connect.remoteferry.com/api/notices"));
