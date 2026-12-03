@@ -27,6 +27,8 @@ final class RemoteSession: ObservableObject, Identifiable {
     /// Ctrl / Alt / Cmd / Shift latched from the special keys row.
     @Published var latched: Set<String> = []
 
+    /// The host types whole strings (`tx`), announced in its `caps`.
+    private var textSupported = false
     private var pressedKeys: Set<String> = []
     private var pressedButtons: Set<Int> = []
 
@@ -74,6 +76,9 @@ final class RemoteSession: ObservableObject, Identifiable {
                 return w > 0 ? "\(m["name"] as? String ?? "Monitor") – \(w)×\(h)" : (m["name"] as? String ?? "Monitor")
             }
             activeMonitor = (msg["active"] as? NSNumber)?.intValue ?? 0
+        case "caps":
+            let caps = msg["caps"] as? [String: Any] ?? msg
+            textSupported = (caps["text"] as? Bool) == true
         case "error":
             switch msg["code"] as? String {
             case "screen_permission": warning = "Sul computer remoto manca il permesso di registrazione dello schermo."
@@ -153,10 +158,32 @@ final class RemoteSession: ObservableObject, Identifiable {
     }
 
     /// Type text from the on-screen keyboard.
+    /// A host that announces `text` types whole strings with its own layout,
+    /// accents included; older hosts get one key at a time. Enter and Tab stay
+    /// keys, and so does everything while Ctrl/Alt/Cmd are latched (shortcuts).
     func type(_ text: String) {
-        for ch in text {
-            if let (code, shift) = KeyMap.code(for: ch) { tap(code, shift: shift) }
+        guard textSupported, latched.isEmpty else {
+            for ch in text {
+                if let (code, shift) = KeyMap.code(for: ch) { tap(code, shift: shift) }
+            }
+            return
         }
+        var run = ""
+        func flush() {
+            while !run.isEmpty {
+                let chunk = String(run.prefix(2000))
+                send(["t": "tx", "s": chunk])
+                run.removeFirst(chunk.count)
+            }
+        }
+        for ch in text {
+            switch ch {
+            case "\n", "\r", "\r\n": flush(); tap("Enter", shift: false)
+            case "\t": flush(); tap("Tab", shift: false)
+            default: run.append(ch)
+            }
+        }
+        flush()
     }
 
     private func withLatched(_ body: () -> Void) {

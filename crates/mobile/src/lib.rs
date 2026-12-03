@@ -219,6 +219,19 @@ pub unsafe extern "C" fn rf_close(session: *const c_char) {
     });
 }
 
+/// Ask which of these devices are online (IDs separated by commas). The
+/// answer arrives as a `presence` event with the `online` IDs. Returns 1 if
+/// asked, 0 if the server cannot answer (offline or too old).
+///
+/// # Safety
+/// `ids` must be a valid NUL-terminated string.
+#[no_mangle]
+pub unsafe extern "C" fn rf_presence(ids: *const c_char) -> i32 {
+    let (Some(app), Some(list)) = (app(), string(ids)) else { return 0 };
+    let ids: Vec<u32> = list.split(',').filter_map(rf_core::parse_id).collect();
+    (!ids.is_empty() && app.engine.presence(ids)) as i32
+}
+
 /// Format a device ID for display (`123456789` -> `123 456 789`). The result
 /// must be released with [`rf_free_string`]; null if `id` is not valid.
 ///

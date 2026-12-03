@@ -19,3 +19,7 @@ strip = true
 opt-level = 3
 [profile.dev.package.openh264]
 opt-level = 3
+
+# iOS build fix, see third_party/README.md
+[patch.crates-io]
+nix = { path = "third_party/nix-0.26.4" }

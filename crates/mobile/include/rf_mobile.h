@@ -17,6 +17,7 @@ int32_t rf_connect(const char *id, const char *password);
 void rf_send(const char *session, const char *json);
 void rf_request_keyframe(const char *session);
 void rf_close(const char *session);
+int32_t rf_presence(const char *ids_comma_separated);
 char *rf_format_id(const char *id);
 void rf_free_string(char *s);
 

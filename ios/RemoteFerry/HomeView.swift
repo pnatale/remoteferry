@@ -242,10 +242,25 @@ struct ContactRow: View {
                         .foregroundStyle(Theme.avatarText)
                         .frame(width: 44, height: 44)
                         .background(Theme.avatarBackground, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(alignment: .bottomTrailing) {
+                            if let isOnline {
+                                Circle()
+                                    .fill(isOnline ? Color(hex: 0x1F9D55) : Color(hex: 0x9AA6B8))
+                                    .frame(width: 12, height: 12)
+                                    .overlay(Circle().strokeBorder(Theme.surface, lineWidth: 2))
+                                    .offset(x: 3, y: 3)
+                            }
+                        }
                     VStack(alignment: .leading, spacing: 3) {
                         Text(contact.name).font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.text).lineLimit(1)
                         HStack(spacing: 0) {
                             Text(Core.formatId(contact.id) ?? contact.id).font(Theme.mono(13))
+                            if let isOnline {
+                                Text(" · ")
+                                Text(isOnline ? "Online" : "Offline")
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(isOnline ? Theme.ok : Theme.muted)
+                            }
                             if let meta { Text(" · " + meta) }
                         }
                         .font(.system(size: 13))
@@ -288,6 +303,10 @@ struct ContactRow: View {
 
     @State private var renaming = false
     @State private var newName = ""
+
+    private var isOnline: Bool? {
+        model.online.map { $0.contains(contact.id) }
+    }
 
     private var initials: String {
         let words = contact.name.split(separator: " ").filter { $0.first?.isLetter == true }

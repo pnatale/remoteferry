@@ -2,3 +2,5 @@ build/
 DerivedData/
 xcuserdata/
 *.xcuserstate
+build
+build-old/

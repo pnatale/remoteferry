@@ -62,6 +62,12 @@ final class Core {
         rf_close(session)
     }
 
+    /// Ask which devices are online; the answer comes as `.presence`.
+    @discardableResult
+    func presence(_ ids: [String]) -> Bool {
+        !ids.isEmpty && rf_presence(ids.joined(separator: ",")) == 1
+    }
+
     /// `123456789` -> `123 456 789`; nil if not a valid ID.
     static func formatId(_ id: String) -> String? {
         guard let p = rf_format_id(id) else { return nil }
@@ -79,6 +85,7 @@ enum CoreEvent {
     case peerState(session: String, state: String)
     case channelOpen(session: String)
     case control(session: String, message: [String: Any])
+    case presence(online: Set<String>)
 
     init?(json: Data) {
         guard let o = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any],
@@ -103,6 +110,9 @@ enum CoreEvent {
         case "control":
             guard let msg = o["msg"] as? [String: Any] else { return nil }
             self = .control(session: session, message: msg)
+        case "presence":
+            let ids = (o["online"] as? [NSNumber] ?? []).map { String(format: "%09u", $0.uint32Value) }
+            self = .presence(online: Set(ids))
         default:
             return nil
         }

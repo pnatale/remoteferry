@@ -11,6 +11,9 @@ final class AppModel: ObservableObject {
     @Published var session: RemoteSession?
     @Published var alert: String?
     @Published var showGestures = !Prefs.seenGestures
+    /// IDs known to be online; nil when the server cannot tell.
+    @Published var online: Set<String>?
+    private var presenceTimer: Timer?
 
     private let store = ContactStore()
     /// The connect attempt waiting for the host (target ID -> request).
@@ -88,6 +91,19 @@ final class AppModel: ObservableObject {
     func cancelPassword() {
         passwordRequest = nil
         connecting = nil
+    }
+
+    // MARK: - Presence
+
+    /// Ask the server which contacts are online; repeated every 30 s.
+    func refreshPresence() {
+        if presenceTimer == nil {
+            presenceTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.refreshPresence() }
+            }
+        }
+        guard session == nil, !inBackground else { return }
+        if !Core.shared.presence(contacts.map(\.id)) && contacts.isEmpty == false { online = nil }
     }
 
     // MARK: - Contacts
@@ -176,6 +192,7 @@ final class AppModel: ObservableObject {
         case .active:
             inBackground = false
             endBackgroundTask()
+            refreshPresence()
             session?.refresh()
             if let target = reconnectTarget {
                 reconnectTarget = nil
@@ -210,6 +227,10 @@ final class AppModel: ObservableObject {
         switch event {
         case let .status(state, _):
             status = state
+            if state == "online" { refreshPresence() }
+
+        case let .presence(ids):
+            online = ids
 
         case let .offer(sessionId, target, hostName, hostOS):
             let id = String(format: "%09u", target)
