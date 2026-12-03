@@ -93,16 +93,23 @@ async fn run_once(
             match stream.next().await {
                 None => return Ok(None),
                 Some(Err(e)) => return Err(e.to_string()),
-                Some(Ok(Message::Text(t))) => {
-                    return serde_json::from_str(t.as_str()).map(Some).map_err(|e| e.to_string())
-                }
+                // Skip messages this version does not know, so a newer
+                // server can add some without dropping older clients.
+                Some(Ok(Message::Text(t))) => match serde_json::from_str(t.as_str()) {
+                    Ok(m) => return Ok(Some(m)),
+                    Err(e) => debug!("ignoring server message: {e}"),
+                },
                 Some(Ok(Message::Close(_))) => return Ok(None),
                 Some(Ok(_)) => continue,
             }
         }
     }
 
-    sink.send(to_text(&ClientMsg::Hello { version: PROTOCOL_VERSION, pubkey: key.public_b64() }))
+    sink.send(to_text(&ClientMsg::Hello {
+        version: PROTOCOL_VERSION,
+        pubkey: key.public_b64(),
+        features: vec![rf_proto::signal::FEATURE_NOTICES.into()],
+    }))
         .await
         .map_err(|e| e.to_string())?;
     let nonce = match next(&mut stream).await? {

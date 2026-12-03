@@ -530,6 +530,7 @@ $("close-notices").onclick = () => {
   renderNotices();
 };
 setInterval(() => fetchNotices(true), 15 * 60_000);
+window.addEventListener("focus", () => fetchNotices());
 
 // ---- engine events ----
 listen("core", ({ payload: ev }) => {
@@ -540,6 +541,10 @@ listen("core", ({ payload: ev }) => {
     case "viewer_offer":
       $("toast").hidden = true;
       break;
+    case "notices_changed":
+      // Spread the requests of all the apps over a few seconds.
+      setTimeout(() => fetchNotices(true), Math.random() * 5000);
+      return;
   }
   refresh();
 });

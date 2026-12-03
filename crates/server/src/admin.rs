@@ -609,7 +609,8 @@ async fn create_notice(
     };
     match app.registry.add_notice(&notice) {
         Ok(id) => {
-            tracing::info!("admin: published notice {id}");
+            let pushed = app.hub.lock().await.notices_changed();
+            tracing::info!("admin: published notice {id}, pushed to {pushed} apps");
             no_store(Json(json!({ "ok": true, "id": id })).into_response())
         }
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
@@ -626,6 +627,9 @@ async fn delete_notice(
         return r;
     }
     let done = app.registry.delete_notice(id).unwrap_or(false);
+    if done {
+        app.hub.lock().await.notices_changed();
+    }
     tracing::info!("admin: deleted notice {id}: {done}");
     ok(done)
 }

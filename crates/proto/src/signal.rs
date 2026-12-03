@@ -10,7 +10,14 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum ClientMsg {
     /// First message. `pubkey` is the device's Ed25519 public key (base64).
-    Hello { version: u32, pubkey: String },
+    /// `features` lists optional server messages the client understands
+    /// (see [`FEATURE_NOTICES`]); older clients send none.
+    Hello {
+        version: u32,
+        pubkey: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        features: Vec<String>,
+    },
     /// Signature (base64) over the challenge nonce, proving key ownership.
     Auth { signature: String },
     /// Viewer asks to open a session with device `target`.
@@ -38,7 +45,13 @@ pub enum ServerMsg {
     SessionClosed { session: u64, reason: String },
     Error { code: ErrorCode, message: String },
     Pong,
+    /// The server's notices changed: fetch `/api/notices` again. Only sent to
+    /// clients that announced [`FEATURE_NOTICES`].
+    NoticesChanged,
 }
+
+/// Client feature: understands [`ServerMsg::NoticesChanged`].
+pub const FEATURE_NOTICES: &str = "notices";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -67,4 +80,19 @@ pub struct IceServer {
     pub username: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credential: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hello_features_are_optional() {
+        // Apps up to 0.1.2 send no `features`.
+        let old: ClientMsg = serde_json::from_str(r#"{"t":"hello","version":1,"pubkey":"k"}"#).unwrap();
+        assert!(matches!(old, ClientMsg::Hello { features, .. } if features.is_empty()));
+        let new = ClientMsg::Hello { version: 1, pubkey: "k".into(), features: vec![FEATURE_NOTICES.into()] };
+        assert!(serde_json::to_string(&new).unwrap().contains(r#""features":["notices"]"#));
+        assert_eq!(serde_json::to_string(&ServerMsg::NoticesChanged).unwrap(), r#"{"t":"notices_changed"}"#);
+    }
 }

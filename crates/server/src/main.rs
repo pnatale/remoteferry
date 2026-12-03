@@ -80,6 +80,8 @@ struct Online {
     since: u64,
     /// Wakes the connection task to drop the device (admin action).
     kick: Arc<Notify>,
+    /// The client understands `NoticesChanged`.
+    wants_notices: bool,
 }
 
 struct Session {
@@ -114,6 +116,15 @@ struct Hub {
 impl Hub {
     fn sessions_of(&self, id: u32) -> usize {
         self.sessions.values().filter(|s| s.viewer == id || s.host == id).count()
+    }
+
+    /// Tell every client that understands it to reload the notices.
+    fn notices_changed(&self) -> usize {
+        self.online
+            .values()
+            .filter(|o| o.wants_notices)
+            .filter(|o| o.tx.try_send(ServerMsg::NoticesChanged).is_ok())
+            .count()
     }
 
     fn send(&self, id: u32, msg: ServerMsg) {
@@ -317,7 +328,7 @@ async fn handle(socket: WebSocket, app: Arc<App>, ip: IpAddr) -> Result<(), Stri
     let hello = tokio::time::timeout(AUTH_TIMEOUT, recv_msg(&mut stream))
         .await
         .map_err(|_| "auth timeout")??;
-    let Some(ClientMsg::Hello { version, pubkey }) = hello else {
+    let Some(ClientMsg::Hello { version, pubkey, features }) = hello else {
         let _ = sink.send(send_now(err(ErrorCode::BadRequest, "expected hello"))).await;
         return Err("no hello".into());
     };
@@ -359,7 +370,14 @@ async fn handle(socket: WebSocket, app: Arc<App>, ip: IpAddr) -> Result<(), Stri
     let kick = Arc::new(Notify::new());
     {
         let mut hub = app.hub.lock().await;
-        let online = Online { conn, tx: tx.clone(), ip, since: unix_now(), kick: kick.clone() };
+        let online = Online {
+            conn,
+            tx: tx.clone(),
+            ip,
+            since: unix_now(),
+            kick: kick.clone(),
+            wants_notices: features.iter().any(|f| f == rf_proto::signal::FEATURE_NOTICES),
+        };
         if let Some(old) = hub.online.insert(id, online) {
             let _ = old.tx.try_send(err(ErrorCode::AuthFailed, "logged in elsewhere"));
             hub.drop_device(id);

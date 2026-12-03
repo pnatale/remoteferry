@@ -17,3 +17,6 @@ serde = { version = "1.0.229", features = ["derive"] }
 sha2 = "0.10"
 spake2 = "0.4"
 thiserror = "2.0.21"
+
+[dev-dependencies]
+serde_json = "1"

@@ -48,6 +48,8 @@ pub enum CoreEvent {
         session: u64,
         reason: String,
     },
+    /// The server published or removed a notice.
+    NoticesChanged,
 }
 
 /// Session IDs are 64-bit: send them to JavaScript as strings.
@@ -216,6 +218,7 @@ impl Engine {
                             let _ = tx.send(SessionInput::Closed(reason)).await;
                         }
                     }
+                    ServerMsg::NoticesChanged => s.emit(CoreEvent::NoticesChanged),
                     ServerMsg::Error { code, message } => {
                         debug!("server error {code:?}: {message}");
                         // Errors answer the oldest pending connect, if any.
