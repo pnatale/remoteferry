@@ -31,6 +31,11 @@
     .btn.primary:hover { background:#e8622a; }
     .btn.ghost { border:1.5px solid rgba(255,255,255,.3); color:#fff; }
     .btn.ghost:hover { border-color:#fff; }
+    .alt-dl { margin:16px 0 0; font-size:14px; color:#93a3b8; }
+    .alt-dl a { color:#c7d3e0; text-decoration:underline; text-underline-offset:3px; text-decoration-color:rgba(199,211,224,.35); }
+    .alt-dl a:hover { color:#fff; text-decoration-color:#fff; }
+    .alt-dl .ver { margin-left:6px; padding:2px 8px; border-radius:99px; background:rgba(255,255,255,.1); font-size:12px; }
+    .alt-dl .ver:empty { display:none; }
     .hero .note { margin-top:16px; font-size:14px; color:#93a3b8; }
     .hero-art { display:flex; justify-content:center; }
     .hero-art img { width:100%; max-width:340px; filter:drop-shadow(0 30px 60px rgba(0,0,0,.35)); }
@@ -88,10 +93,16 @@
           <h1 data-t-html="hero.title"></h1>
           <p class="lead" data-t="hero.lead"></p>
           <div class="btns">
-            <a class="btn primary dl" href="#" data-os="win"><span data-t="hero.win"></span></a>
-            <a class="btn primary dl" href="#" data-os="mac"><span data-t="hero.mac"></span></a>
+            <a class="btn primary dl" href="#" data-asset="win"><span data-t="hero.win"></span></a>
+            <a class="btn primary dl" href="#" data-asset="mac-arm"><span data-t="hero.mac"></span></a>
             <a class="btn ghost gh" href="#" data-t="hero.source"></a>
           </div>
+          <p class="alt-dl">
+            <a class="dl" href="#" data-asset="mac-intel" data-t="hero.mac_intel"></a> ·
+            <a class="dl" href="#" data-asset="msi" data-t="hero.msi"></a> ·
+            <a class="gh-rel" href="#" data-t="hero.all"></a>
+            <span class="ver" id="dl-version"></span>
+          </p>
           <p class="note" data-t="hero.note"></p>
         </div>
         <div class="hero-art"><img src="logo.svg" alt="RemoteFerry" /></div>
@@ -190,6 +201,7 @@ docker compose up -d</pre>
         "hero.title": "Remote desktop.<br><em>No limits.</em> No fees.",
         "hero.lead": "RemoteFerry is a free, open-source alternative for supporting customers and reaching your own computers. End-to-end encrypted, on your own server.",
         "hero.win": "Download for Windows", "hero.mac": "Download for macOS", "hero.source": "View source",
+        "hero.mac_intel": "macOS (Intel)", "hero.msi": "Windows (.msi)", "hero.all": "All downloads",
         "hero.note": "Windows 10/11 · macOS 12.3+ (Apple Silicon and Intel) · English and Italian",
         "feat.title": "Everything you need, nothing you pay for",
         "feat.sub": "Built for IT consultants and support teams who are tired of session limits and commercial-use warnings.",
@@ -223,6 +235,7 @@ docker compose up -d</pre>
         "hero.title": "Desktop remoto.<br><em>Senza limiti.</em> Senza costi.",
         "hero.lead": "RemoteFerry è un'alternativa gratuita e open source per assistere i clienti e raggiungere i tuoi computer. Cifrato end-to-end, sul tuo server.",
         "hero.win": "Scarica per Windows", "hero.mac": "Scarica per macOS", "hero.source": "Codice sorgente",
+        "hero.mac_intel": "macOS (Intel)", "hero.msi": "Windows (.msi)", "hero.all": "Tutti i download",
         "hero.note": "Windows 10/11 · macOS 12.3+ (Apple Silicon e Intel) · Italiano e inglese",
         "feat.title": "Tutto quello che serve, niente da pagare",
         "feat.sub": "Pensato per consulenti IT e team di assistenza stanchi di limiti di sessione e avvisi di uso commerciale.",
@@ -265,11 +278,44 @@ docker compose up -d</pre>
       lang = lang === "it" ? "en" : "it";
       localStorage.setItem("rf-lang", lang);
       apply();
+      setDownloads();
     };
     const gh = `https://github.com/${REPO}`;
     document.querySelectorAll(".gh").forEach(a => a.href = gh);
     document.querySelectorAll(".gh-sec").forEach(a => a.href = `${gh}/security`);
-    document.querySelectorAll(".dl").forEach(a => a.href = `${gh}/releases/latest`);
+    // Direct download links. The fallbacks point at the current release; the
+    // GitHub API then swaps in the files of whatever release is the latest.
+    const FALLBACK = {
+      "win": "RemoteFerry_0.1.0_x64-setup.exe",
+      "mac-arm": "RemoteFerry_0.1.0_aarch64.dmg",
+      "mac-intel": "RemoteFerry_0.1.0_x64.dmg",
+      "msi": "RemoteFerry_0.1.0_x64_en-US.msi",
+    };
+    const MATCH = {
+      "win": n => n.endsWith("-setup.exe"),
+      "mac-arm": n => n.endsWith("_aarch64.dmg"),
+      "mac-intel": n => n.endsWith("_x64.dmg"),
+      "msi": n => n.endsWith(lang === "it" ? "_it-IT.msi" : "_en-US.msi"),
+    };
+    let assets = null;
+    function setDownloads() {
+      document.querySelectorAll(".dl").forEach(a => {
+        const k = a.dataset.asset;
+        const hit = assets && assets.find(x => MATCH[k](x.name));
+        a.href = hit ? hit.browser_download_url : `${gh}/releases/latest/download/${FALLBACK[k]}`;
+      });
+    }
+    document.querySelectorAll(".gh-rel").forEach(a => a.href = `${gh}/releases/latest`);
+    setDownloads();
+    fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
+      .then(r => r.ok ? r.json() : null)
+      .then(rel => {
+        if (!rel || !rel.assets) return;
+        assets = rel.assets;
+        document.getElementById("dl-version").textContent = rel.tag_name;
+        setDownloads();
+      })
+      .catch(() => {});
     document.querySelectorAll(".repo-url").forEach(s => s.textContent = gh);
     apply();
   </script>

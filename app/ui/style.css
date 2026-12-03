@@ -86,14 +86,45 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 14px 0; }
 .panel { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; z-index: 5; }
 .panel[hidden] { display: none; }
 
-.welcome { position: fixed; inset: 0; background: var(--navy); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 30px; text-align: center; z-index: 20; }
+.welcome {
+  position: fixed; inset: 0; z-index: 20; overflow: auto;
+  display: flex; align-items: center; justify-content: center; padding: 32px 28px;
+  color: #fff; text-align: center;
+  background: radial-gradient(120% 70% at 50% 0%, #1b4a78 0%, var(--navy) 60%, #071a2e 100%);
+}
 .welcome[hidden] { display: none; }
-.welcome img { width: 96px; height: 96px; }
-.welcome h1 { margin: 0; font-size: 24px; }
-.welcome p { margin: 0; color: #c7d3e0; line-height: 1.5; }
-.lang-choice { display: flex; gap: 12px; }
-.lang-choice button { background: var(--navy-2); color: #fff; border: 2px solid transparent; border-radius: 14px; padding: 16px 22px; font-size: 16px; font-weight: 600; }
-.lang-choice button:hover { border-color: var(--orange); }
+.welcome-inner { width: 100%; max-width: 340px; display: flex; flex-direction: column; align-items: center; animation: rise .35s ease-out; }
+.welcome-inner[hidden] { display: none; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.welcome-logo { width: 88px; height: 88px; margin-bottom: 14px; filter: drop-shadow(0 12px 28px rgba(0,0,0,.35)); }
+.welcome h1 { margin: 0 0 8px; font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
+.welcome-sub { margin: 0 0 26px; color: #c7d3e0; font-size: 15px; line-height: 1.5; }
+.welcome-sub span { display: block; color: #8fa3bb; font-size: 14px; }
+.lang-choice { width: 100%; display: flex; flex-direction: column; gap: 10px; }
+.lang-choice button {
+  width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 16px; text-align: left;
+  color: #fff; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 14px;
+  transition: background .15s, border-color .15s, transform .15s;
+}
+.lang-choice button:hover, .lang-choice button:focus-visible { background: rgba(255,255,255,.1); border-color: var(--orange); outline: none; transform: translateY(-1px); }
+.lang-badge {
+  flex: none; width: 40px; height: 40px; border-radius: 11px; display: flex; align-items: center; justify-content: center;
+  background: rgba(255,122,61,.16); color: var(--orange); font-weight: 800; font-size: 14px; letter-spacing: .04em;
+}
+.lang-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.lang-text b { font-size: 16px; font-weight: 700; }
+.lang-text small { font-size: 13px; color: #8fa3bb; }
+.lang-choice .chev { flex: none; color: #8fa3bb; transition: color .15s, transform .15s; }
+.lang-choice button:hover .chev { color: var(--orange); transform: translateX(2px); }
+.welcome-foot { margin: 22px 0 0; font-size: 12px; line-height: 1.6; color: #7489a3; }
+.welcome-icon { width: 68px; height: 68px; border-radius: 20px; margin-bottom: 18px; display: flex; align-items: center; justify-content: center; background: rgba(255,122,61,.16); color: var(--orange); }
+.perm-list { list-style: none; margin: 0 0 26px; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.perm-list li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; text-align: left; font-size: 14px; font-weight: 600; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; }
+.perm-ico { flex: none; width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.08); color: #c7d3e0; }
+.welcome-actions { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.btn.big { width: 100%; padding: 13px 16px; font-size: 15px; border-radius: 12px; }
+.btn-link { background: none; border: 0; color: #a9b8ca; padding: 8px 12px; font-size: 14px; border-radius: 8px; }
+.btn-link:hover { color: #fff; background: rgba(255,255,255,.06); }
 
 .toast { position: fixed; left: 16px; right: 16px; bottom: 16px; background: var(--navy); color: #fff; padding: 12px 14px; border-radius: 10px; font-size: 14px; z-index: 30; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
 .toast.error { background: var(--err); }
