@@ -285,7 +285,11 @@ fn host_info(admin: &Admin) -> Value {
     let net = admin.net_dev.as_deref().and_then(read).and_then(|t| net_totals(&t));
     json!({
         "load": load,
-        "cpus": std::thread::available_parallelism().map(|n| n.get()).ok(),
+        // Host CPUs (the load average is host-wide; the container may be limited to fewer).
+        "cpus": read("/proc/cpuinfo")
+            .map(|c| c.lines().filter(|l| l.starts_with("processor")).count())
+            .filter(|n| *n > 0)
+            .or_else(|| std::thread::available_parallelism().map(|n| n.get()).ok()),
         "mem_total": mem.as_deref().and_then(|m| kb_field(m, "MemTotal:")),
         "mem_available": mem.as_deref().and_then(|m| kb_field(m, "MemAvailable:")),
         "rss": status.as_deref().and_then(|s| kb_field(s, "VmRSS:")),
