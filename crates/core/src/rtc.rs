@@ -3,7 +3,7 @@
 use rf_proto::signal::IceConfig;
 use std::{sync::Arc, time::Duration};
 use webrtc::{
-    api::{interceptor_registry::register_default_interceptors, media_engine::{MediaEngine, MIME_TYPE_H264}, APIBuilder},
+    api::{interceptor_registry::register_default_interceptors, media_engine::{MediaEngine, MIME_TYPE_H264, MIME_TYPE_OPUS}, APIBuilder},
     ice_transport::ice_server::RTCIceServer,
     interceptor::registry::Registry,
     peer_connection::{configuration::RTCConfiguration, RTCPeerConnection},
@@ -22,9 +22,15 @@ pub fn ice_servers(ice: &IceConfig) -> Vec<RTCIceServer> {
         .collect()
 }
 
-pub async fn host_peer(
-    ice: &IceConfig,
-) -> webrtc::error::Result<(Arc<RTCPeerConnection>, Arc<TrackLocalStaticSample>, Arc<RTCRtpSender>)> {
+/// The host's tracks: the screen (H.264) and its system audio (Opus).
+pub struct HostPeer {
+    pub pc: Arc<RTCPeerConnection>,
+    pub video: Arc<TrackLocalStaticSample>,
+    pub video_sender: Arc<RTCRtpSender>,
+    pub audio: Arc<TrackLocalStaticSample>,
+}
+
+pub async fn host_peer(ice: &IceConfig) -> webrtc::error::Result<HostPeer> {
     let mut media = MediaEngine::default();
     media.register_default_codecs()?;
     let registry = register_default_interceptors(Registry::new(), &mut media)?;
@@ -45,7 +51,21 @@ pub async fn host_peer(
         "remoteferry".into(),
     ));
     let sender = pc.add_track(track.clone() as Arc<dyn TrackLocal + Send + Sync>).await?;
-    Ok((pc, track, sender))
+    let audio = Arc::new(TrackLocalStaticSample::new(
+        RTCRtpCodecCapability {
+            mime_type: MIME_TYPE_OPUS.to_owned(),
+            clock_rate: crate::audio::RATE,
+            channels: crate::audio::CHANNELS as u16,
+            sdp_fmtp_line: "minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1".into(),
+            rtcp_feedback: vec![],
+        },
+        "audio".into(),
+        "remoteferry".into(),
+    ));
+    let audio_sender = pc.add_track(audio.clone() as Arc<dyn TrackLocal + Send + Sync>).await?;
+    // RTCP must be read for the interceptors to work; nothing in it is needed.
+    tokio::spawn(async move { while audio_sender.read_rtcp().await.is_ok() {} });
+    Ok(HostPeer { pc, video: track, video_sender: sender, audio })
 }
 
 /// Create the offer and wait for ICE gathering (non-trickle), so the SDP sent

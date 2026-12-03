@@ -79,6 +79,22 @@ async fn main() {
     media.register_default_codecs().unwrap();
     let api = APIBuilder::new().with_media_engine(media).build();
     let pc = Arc::new(api.new_peer_connection(RTCConfiguration::default()).await.unwrap());
+    // Count audio packets that arrive.
+    let audio_packets = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let ap = audio_packets.clone();
+    pc.on_track(Box::new(move |track, _, _| {
+        let ap = ap.clone();
+        if track.kind() == webrtc::rtp_transceiver::rtp_codec::RTPCodecType::Audio {
+            tokio::spawn(async move {
+                while let Ok((pkt, _)) = track.read_rtp().await {
+                    if !pkt.payload.is_empty() {
+                        ap.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    }
+                }
+            });
+        }
+        Box::pin(async {})
+    }));
     let (ctl_tx, mut ctl_rx) = mpsc::unbounded_channel::<Arc<RTCDataChannel>>();
     pc.on_data_channel(Box::new(move |d| {
         let _ = ctl_tx.send(d);
@@ -172,6 +188,20 @@ async fn main() {
     let inside = p.exists();
     let _ = std::fs::remove_file(&p);
     check(&format!("unsafe name saved as {:?} inside Downloads", ok["name"]), inside && ok["name"] == "evil.txt");
+
+    // ---- audio (RF_TEST_TONE=1 makes the host send a tone) ----
+    if caps["audio"] == true {
+        ctl.send_text(r#"{"t":"audio","on":true}"#).await.unwrap();
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let n = audio_packets.load(std::sync::atomic::Ordering::Relaxed);
+        check(&format!("audio: {n} Opus packets in 2 s"), n > 50);
+        ctl.send_text(r#"{"t":"audio","on":false}"#).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let before = audio_packets.load(std::sync::atomic::Ordering::Relaxed);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let after = audio_packets.load(std::sync::atomic::Ordering::Relaxed);
+        check("audio stops when turned off", after - before < 5);
+    }
 
     viewer.close(session).await;
     println!("all checks passed");

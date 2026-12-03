@@ -2,6 +2,7 @@
 //! accept input over WebRTC.
 
 use crate::{
+    audio::{self, AudioCapture},
     clipboard::{ClipWatch, CLIP_MAX_BYTES},
     engine::{kind_is_unattended, CoreEvent, SessionInput, Shared},
     input::{InputEvent, Injector},
@@ -215,6 +216,9 @@ enum ControlMsg {
     /// Text the viewer copied: put it on this computer's clipboard.
     #[serde(rename = "clip")]
     Clip { text: String },
+    /// The remote computer's sound on or off (off until the viewer asks).
+    #[serde(rename = "audio")]
+    Audio { on: bool },
 }
 
 /// Longest chat message, in characters.
@@ -240,15 +244,16 @@ async fn session_inner(
 
     // ---- WebRTC ----
     let force_kf = Arc::new(AtomicBool::new(true));
-    let (pc, track, sender) = rtc::host_peer(&shared.ice()).await.map_err(|e| {
-        warn!("webrtc: {e}");
-        "webrtc_error".to_string()
-    })?;
+    let rtc::HostPeer { pc, video: track, video_sender: sender, audio: audio_track } =
+        rtc::host_peer(&shared.ice()).await.map_err(|e| {
+            warn!("webrtc: {e}");
+            "webrtc_error".to_string()
+        })?;
     // File transfer runs on its own channel, opened by the viewer.
     let files_shared = shared.clone();
     pc.on_data_channel(Box::new(move |d| {
         if d.label() == crate::files::LABEL {
-            tokio::spawn(crate::files::serve(d, files_shared.clone(), session));
+            crate::files::attach(d, files_shared.clone(), session);
         }
         Box::pin(async {})
     }));
@@ -326,6 +331,7 @@ async fn session_inner(
     let mut pipeline = Some(start_pipeline(first.clone()));
     let injector = Injector::new(first);
     let mut clip: Option<(ClipWatch, mpsc::Receiver<String>)> = None;
+    let mut sound: Option<AudioCapture> = None;
     let monitors_msg = |active: usize| {
         serde_json::json!({ "t": "monitors", "active": active, "list": monitors }).to_string()
     };
@@ -416,7 +422,7 @@ async fn session_inner(
                         ControlMsg::Hello => {
                             let _ = dc.send_text(monitors_msg(active)).await;
                             // What this host understands beyond the basics (older hosts send nothing).
-                            let caps = serde_json::json!({ "t": "caps", "chat": true, "clip": true, "text": true, "files": true });
+                            let caps = serde_json::json!({ "t": "caps", "chat": true, "clip": true, "text": true, "files": true, "audio": audio::supported() });
                             let _ = dc.send_text(caps.to_string()).await;
                             if !crate::permissions::check().accessibility {
                                 let _ = dc.send_text(serde_json::json!({ "t": "error", "code": "input_permission" }).to_string()).await;
@@ -443,6 +449,19 @@ async fn session_inner(
                                 }
                             }
                         }
+                        ControlMsg::Audio { on } => {
+                            if !on {
+                                sound = None;
+                            } else if sound.is_none() {
+                                match AudioCapture::start(audio_track.clone(), rt.clone()) {
+                                    Ok(a) => sound = Some(a),
+                                    Err(e) => {
+                                        warn!("audio: {e}");
+                                        let _ = dc.send_text(serde_json::json!({ "t": "error", "code": "audio_failed" }).to_string()).await;
+                                    }
+                                }
+                            }
+                        }
                         ControlMsg::Pong { n } => control.pong(n, Instant::now()),
                         ControlMsg::Quality { m } => {
                             info!("quality mode: {m:?}");
@@ -463,6 +482,7 @@ async fn session_inner(
             }
         }
     };
+    drop(sound);
     drop(pipeline);
     drop(injector);
     let _ = pc.close().await;

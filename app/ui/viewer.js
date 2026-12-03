@@ -71,8 +71,11 @@ async function start() {
   pc = new RTCPeerConnection({
     iceServers: (offer.ice.servers || []).map((s) => ({ urls: s.urls, username: s.username, credential: s.credential })),
   });
+  // Screen and sound arrive as two tracks: play both from one stream.
+  const remote = new MediaStream();
   pc.ontrack = (e) => {
-    video.srcObject = e.streams[0] || new MediaStream([e.track]);
+    remote.addTrack(e.track);
+    if (video.srcObject !== remote) video.srcObject = remote;
     video.play().catch(() => {});
   };
   video.addEventListener("playing", () => {
@@ -104,6 +107,7 @@ function onControl(msg) {
     $("chat-open").hidden = !msg.chat;
     clipCaps(!!msg.clip);
     filesCaps(!!msg.files);
+    soundCaps(!!msg.audio);
   } else if (msg.t === "clip") {
     clipFromHost(String(msg.text || ""));
   } else if (msg.t === "chat") {
@@ -127,6 +131,7 @@ function onControl(msg) {
       });
     }
   } else if (msg.t === "error") {
+    if (msg.code === "audio_failed") soundSet(false, false);
     warn(t(`viewer.err_${msg.code}`));
   }
 }
@@ -612,6 +617,32 @@ $("stage").addEventListener("drop", (e) => {
   filesShow(true);
   queueUploads(files);
 });
+
+// ---- sound of the remote computer (hosts from 0.1.7: caps.audio) ----
+const AUDIO_KEY = "rf-audio";
+const sound = { on: localStorage.getItem(AUDIO_KEY) !== "off", host: false };
+function soundButton() {
+  $("audio-btn").hidden = !sound.host;
+  $("audio-btn").classList.toggle("active", sound.on);
+  $("audio-btn").setAttribute("aria-pressed", String(sound.on));
+}
+function soundSet(on, tellHost = true) {
+  sound.on = on;
+  if (tellHost) send({ t: "audio", on });
+  video.muted = !on;
+  if (on) video.play().catch(() => (video.muted = true));
+  soundButton();
+}
+function soundCaps(supported) {
+  sound.host = supported;
+  soundButton();
+  if (supported && sound.on) soundSet(true);
+}
+$("audio-btn").onclick = () => {
+  soundSet(!sound.on);
+  localStorage.setItem(AUDIO_KEY, sound.on ? "on" : "off");
+  video.focus();
+};
 
 // ---- quality ----
 const QUALITY_KEY = "rf-quality";

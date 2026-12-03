@@ -56,9 +56,10 @@ struct Upload {
     file: tokio::fs::File,
 }
 
-/// Serve one viewer's "files" channel until it closes.
-pub(crate) async fn serve(dc: Arc<RTCDataChannel>, shared: Arc<Shared>, session: u64) {
-    let (tx, mut rx) = mpsc::channel::<DataChannelMessage>(64);
+/// Take over a viewer's "files" channel. Call it from `on_data_channel`
+/// itself: the handlers must be in place before the first message arrives.
+pub(crate) fn attach(dc: Arc<RTCDataChannel>, shared: Arc<Shared>, session: u64) {
+    let (tx, rx) = mpsc::channel::<DataChannelMessage>(64);
     dc.on_message(Box::new(move |m| {
         let tx = tx.clone();
         // Awaiting here slows the sender down when we cannot write fast enough.
@@ -72,6 +73,17 @@ pub(crate) async fn serve(dc: Arc<RTCDataChannel>, shared: Arc<Shared>, session:
         let c = c.clone();
         Box::pin(async move { c.notify_one() })
     }));
+    tokio::spawn(serve(dc, shared, session, rx, closed));
+}
+
+/// Serve one viewer's "files" channel until it closes.
+async fn serve(
+    dc: Arc<RTCDataChannel>,
+    shared: Arc<Shared>,
+    session: u64,
+    mut rx: mpsc::Receiver<DataChannelMessage>,
+    closed: Arc<Notify>,
+) {
     let low = Arc::new(Notify::new());
     dc.set_buffered_amount_low_threshold(LOW_WATER).await;
     let l = low.clone();
