@@ -8,10 +8,10 @@ description = "RemoteFerry client core: signaling, host sessions, capture, encod
 
 [dependencies]
 bytes = "1.12.2"
-enigo = "0.6"
+enigo = { version = "0.6", optional = true }
 futures-util = "0.3.34"
-openh264 = "0.9"
-openh264-sys2 = "0.9"
+openh264 = { version = "0.9", optional = true }
+openh264-sys2 = { version = "0.9", optional = true }
 rand = "0.8"
 rf-proto = { path = "../proto" }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -20,10 +20,19 @@ tokio = { version = "1.54.1", features = ["full"] }
 tokio-tungstenite = { version = "0.26", features = ["rustls-tls-native-roots"] }
 tracing = "0.1.44"
 webrtc = "0.13"
-xcap = "0.9"
+xcap = { version = "0.9", optional = true }
+
+[features]
+default = ["host"]
+# The host role: screen capture, H.264 encoding and input injection.
+host = ["dep:enigo", "dep:openh264", "dep:openh264-sys2", "dep:xcap"]
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_UI_Input_KeyboardAndMouse"] }
+
+[[example]]
+name = "host"
+required-features = ["host"]
 
 [dev-dependencies]
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
