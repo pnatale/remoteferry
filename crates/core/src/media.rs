@@ -161,15 +161,18 @@ fn prepare(width: u32, height: u32, rgba: &[u8]) -> Option<Prepared> {
 }
 
 fn make_encoder(bps: u32, fps: u32) -> Result<Encoder, String> {
-    // Bitrate mode: the encoder keeps to the target and skips frames rather
-    // than overshooting, so the link never gets more than it can carry.
+    // Bitrate mode without frame skipping: a big frame (a keyframe, a scroll
+    // through a page) costs picture quality for a moment, not frames. With
+    // skipping on, openh264 dropped up to 57 of the next 60 frames after
+    // each big one to pay it back (2-3 fps while scrolling). The overshoot
+    // is small and the rate controller in rate.rs handles a full link.
     let config = EncoderConfig::new()
         .bitrate(BitRate::from_bps(bps))
         .max_frame_rate(FrameRate::from_hz(fps as f32))
         .rate_control_mode(RateControlMode::Bitrate)
         .usage_type(UsageType::ScreenContentRealTime)
         .profile(Profile::Baseline)
-        .skip_frames(true);
+        .skip_frames(false);
     Encoder::with_api_config(OpenH264API::from_source(), config).map_err(|e| e.to_string())
 }
 
@@ -283,7 +286,7 @@ fn run(
             }
         };
         if data.is_empty() {
-            // Skipped by the rate control: the link is full.
+            // Nothing to send for this frame.
             continue;
         }
         quality.record(data.len(), frame.width * frame.height, started.elapsed());
@@ -352,4 +355,85 @@ fn run_pattern(
         std::thread::sleep(interval.saturating_sub(frame_start.elapsed()));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod bench {
+    use super::*;
+
+    /// cargo test --release -p rf-core media::bench -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn frame_cost() {
+        for (w, h) in [(1920u32, 1080u32), (2560, 1440), (2880, 1800)] {
+            let mut rgba = vec![255u8; (w * h * 4) as usize];
+            // Text-like content: thin dark strokes on white.
+            for (i, px) in rgba.chunks_mut(4).enumerate() {
+                let (x, y) = (i as u32 % w, i as u32 / w);
+                if (x * 7 + y * 13) % 11 == 0 && y % 20 < 14 {
+                    px[..3].copy_from_slice(&[30, 30, 30]);
+                }
+            }
+            let t = Instant::now();
+            let p = prepare(w, h, &rgba).unwrap();
+            let prep = t.elapsed();
+            let mut enc = make_encoder(8_000_000, 30).unwrap();
+            let t = Instant::now();
+            let _ = enc.encode(&p.yuv).unwrap().to_vec();
+            let first = t.elapsed();
+            // Scrolling: shift the content a few rows each frame.
+            let mut total = Duration::ZERO;
+            for k in 1..=10 {
+                let shift = (k * 4 * w * 4) as usize;
+                let mut moved = rgba[shift..].to_vec();
+                moved.extend_from_slice(&rgba[..shift]);
+                let t = Instant::now();
+                let p = prepare(w, h, &moved).unwrap();
+                let _ = enc.encode(&p.yuv).unwrap().to_vec();
+                total += t.elapsed();
+            }
+            // A page-like picture: lines of "words" and a photo-like block.
+            let mut page = vec![255u8; (w * h * 4) as usize];
+            for (i, px) in page.chunks_mut(4).enumerate() {
+                let (x, y) = (i as u32 % w, i as u32 / w);
+                let in_photo = x > w / 2 && x < w * 9 / 10 && y > h / 4 && y < h * 3 / 4;
+                if in_photo {
+                    let v = ((x * 31 + y * 17) ^ (x * y / 7)) as u8;
+                    px[..3].copy_from_slice(&[v, v.wrapping_mul(3), 255 - v]);
+                } else if y % 28 > 8 && y % 28 < 22 && x % 9 < 6 && (x / 60 + y / 28) % 5 != 0 && x < w / 2 {
+                    if (x * 3 + y * 5) % 4 != 0 {
+                        px[..3].copy_from_slice(&[40, 40, 40]);
+                    }
+                }
+            }
+            for (label, skip, qp) in [("skip", true, None), ("no skip", false, None), ("no skip, qp<=42", false, Some(42u8))] {
+                let mut cfg = EncoderConfig::new()
+                    .bitrate(BitRate::from_bps(4_000_000))
+                    .max_frame_rate(FrameRate::from_hz(60.0))
+                    .rate_control_mode(RateControlMode::Bitrate)
+                    .usage_type(UsageType::ScreenContentRealTime)
+                    .profile(Profile::Baseline)
+                    .skip_frames(skip);
+                if let Some(q) = qp {
+                    cfg = cfg.qp(openh264::encoder::QpRange::new(0, q));
+                }
+                let mut enc = Encoder::with_api_config(OpenH264API::from_source(), cfg).unwrap();
+                let (mut sent, mut bytes, mut biggest) = (0, 0, 0);
+                for k in 0..60u32 {
+                    let shift = ((k % 50) * 6 * w * 4) as usize;
+                    let mut moved = page[shift..].to_vec();
+                    moved.extend_from_slice(&page[..shift]);
+                    let p = prepare(w, h, &moved).unwrap();
+                    let d = enc.encode_at(&p.yuv, openh264::Timestamp::from_millis(k as u64 * 16)).unwrap().to_vec();
+                    if !d.is_empty() {
+                        sent += 1;
+                        bytes += d.len();
+                        biggest = biggest.max(d.len());
+                    }
+                }
+                println!("{w}x{h} {label}: {sent}/60 frames, {} KB in 1 s ({:.1} Mbit/s), biggest {} KB", bytes / 1024, bytes as f64 * 8.0 / 1e6, biggest / 1024);
+            }
+            println!("{w}x{h}: prepare {prep:?}, keyframe {first:?}, scroll frame avg {:?}", total / 10);
+        }
+    }
 }
