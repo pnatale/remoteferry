@@ -261,13 +261,13 @@ mod platform {
                             return Err(format!("unsupported sample format {:?}", cfg.sample_format()));
                         }
                         let channels = cfg.channels() as usize;
-                        let rate = cfg.sample_rate().0;
+                        let rate = cfg.sample_rate();
                         let mut pos = 0.0f64;
                         let mut last = [0f32; 2];
                         // An input stream on an output device = WASAPI loopback.
                         let stream = dev
                             .build_input_stream(
-                                &cfg.config(),
+                                cfg.config(),
                                 move |data: &[f32], _: &cpal::InputCallbackInfo| {
                                     let _ = tx.try_send(to_stereo_48k(data, channels, rate, &mut pos, &mut last));
                                 },
