@@ -66,14 +66,27 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: app
-          tagName: ${{ github.ref_name }}
+          # Manual runs only build (no release): the files are kept as workflow artifacts.
+          tagName: ${{ github.event_name == 'push' && github.ref_name || '' }}
           releaseName: RemoteFerry ${{ github.ref_name }}
           releaseBody: See the assets below to download RemoteFerry for your platform.
           releaseDraft: true
           args: ${{ matrix.args }}
+      - name: Keep the installers (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.targets || 'windows' }}
+          path: |
+            target/*/release/bundle/dmg/*.dmg
+            target/release/bundle/nsis/*.exe
+            target/release/bundle/msi/*.msi
+          if-no-files-found: ignore
+          retention-days: 7
 
   server-image:
     name: Server Docker image
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
