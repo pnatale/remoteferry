@@ -1,0 +1,13 @@
+# Advisories reviewed and accepted. Re-check them when webrtc is updated.
+[advisories]
+ignore = [
+    # curve25519-dalek: bug in the AVX-512 backend, which is only compiled
+    # with nightly Rust (`--cfg curve25519_dalek_backend="unstable_avx512"`).
+    # Our builds use stable Rust, so the code is not present.
+    "RUSTSEC-2026-0620",
+    # crypto-bigint 0.5 (timing variability), pulled in by webrtc-dtls through
+    # p256/p384. The fix needs elliptic-curve 0.14, which webrtc-dtls does not
+    # support yet. DTLS keys are ephemeral and the session itself is protected
+    # by the PAKE channel.
+    "RUSTSEC-2026-0387",
+]
