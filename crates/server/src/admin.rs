@@ -81,6 +81,20 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/admin/api/devices/{id}/disconnect", post(disconnect))
         .route("/admin/api/devices/{id}/block", post(block))
         .route("/admin/api/devices/{id}/unblock", post(unblock))
+        .route("/admin/api/notices", get(list_notices).post(create_notice))
+        .route("/admin/api/notices/{id}/delete", post(delete_notice))
+}
+
+/// Public, read-only list of active notices for the apps' notification bell.
+/// Always available, even when the dashboard is disabled.
+pub async fn public_notices(State(app): State<Arc<App>>) -> Response {
+    let list = app.registry.notices(true, 20).unwrap_or_default();
+    let mut r = Json(json!({ "notices": list })).into_response();
+    let h = r.headers_mut();
+    h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=60"));
+    h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    r
 }
 
 // ---- auth --------------------------------------------------------------------
@@ -541,6 +555,79 @@ async fn unblock(
     }
     tracing::info!("admin: unblocked device {id}");
     ok(true)
+}
+
+async fn list_notices(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, headers: HeaderMap) -> Response {
+    if let Err(r) = authorize(&app, &headers, addr) {
+        return r;
+    }
+    match app.registry.notices(false, 200) {
+        Ok(list) => no_store(Json(json!({ "notices": list, "now": unix_now() })).into_response()),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct NewNotice {
+    level: String,
+    title: String,
+    body: String,
+    #[serde(default)]
+    title_en: String,
+    #[serde(default)]
+    body_en: String,
+    /// Hide after this many days; 0 or missing = never.
+    #[serde(default)]
+    days: u32,
+}
+
+fn clip(s: &str, max: usize) -> String {
+    s.trim().chars().take(max).collect()
+}
+
+async fn create_notice(
+    State(app): State<Arc<App>>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(n): Json<NewNotice>,
+) -> Response {
+    if let Err(r) = authorize(&app, &headers, addr) {
+        return r;
+    }
+    if !["info", "warning", "critical"].contains(&n.level.as_str()) || n.title.trim().is_empty() {
+        return no_store((StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": "invalid" }))).into_response());
+    }
+    let notice = crate::registry::Notice {
+        id: 0,
+        created: 0,
+        expires: (n.days > 0).then(|| unix_now() as i64 + n.days.min(3650) as i64 * 86400),
+        level: n.level,
+        title: clip(&n.title, 120),
+        body: clip(&n.body, 2000),
+        title_en: clip(&n.title_en, 120),
+        body_en: clip(&n.body_en, 2000),
+    };
+    match app.registry.add_notice(&notice) {
+        Ok(id) => {
+            tracing::info!("admin: published notice {id}");
+            no_store(Json(json!({ "ok": true, "id": id })).into_response())
+        }
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+async fn delete_notice(
+    State(app): State<Arc<App>>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Response {
+    if let Err(r) = authorize(&app, &headers, addr) {
+        return r;
+    }
+    let done = app.registry.delete_notice(id).unwrap_or(false);
+    tracing::info!("admin: deleted notice {id}: {done}");
+    ok(done)
 }
 
 #[cfg(test)]

@@ -61,6 +61,8 @@ RF_DEFAULT_SERVER=wss://your-domain/ws npm run build --prefix app
 
 Set `RF_ADMIN_TOKEN` in `.env` (`openssl rand -hex 32`) and open `https://your-domain/admin`. It shows online devices, active sessions, the server load and bandwidth over the last 24 hours, and lets you close a session or disconnect and block a device. To also see the TURN relay, start coturn with `--prometheus --prometheus-address=<docker bridge IP>` and set `RF_TURN_METRICS_URL=http://<docker bridge IP>:9641/metrics` (keep port 9641 closed to the internet).
 
+From the dashboard you can also publish notices (info, warning or critical, in Italian and optionally English): every app connected to the server shows them under its bell icon. They are served publicly at `/api/notices`.
+
 ## Build from source
 
 Requirements: Rust (stable), Node.js 20+, and on Windows the MSVC build tools; on macOS Xcode command-line tools.

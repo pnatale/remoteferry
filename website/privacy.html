@@ -47,7 +47,8 @@
           <tr><td>Relay traffic metadata (IP addresses, ports, amount of data) when a direct connection is not possible</td><td>Relaying the encrypted connection between two devices</td><td>Technical logs that rotate automatically</td></tr>
         </table>
         <p><b>Content of remote sessions</b> (screen, mouse, keyboard) is end-to-end encrypted between the two devices. The controller cannot see it and does not store it. <b>Passwords</b> are never sent to the server: they are checked with a password-authenticated key exchange (SPAKE2) directly between the devices.</p>
-        <p>The name of the computer and the passwords are stored only on your device.</p>
+        <p>The name of the computer, the passwords, the list of recent connections and the address book (names and notes you give to devices) are stored only on your device. When you connect, the remote device tells yours its computer name, to show it in your recent connections.</p>
+        <p>To show service notices and tell you about new versions, the app periodically downloads the active notices from the connection server and asks GitHub's public API for the latest release. These requests carry no device ID or other identifier; GitHub receives your IP address as described above.</p>
 
         <h3>3.3 Emails</h3>
         <p>If you write to us, we use your address and message only to reply, and keep them as long as needed for that.</p>
@@ -103,7 +104,8 @@
           <tr><td>Metadati del traffico inoltrato tramite relay (indirizzi IP, porte, quantità di dati) quando non è possibile una connessione diretta</td><td>Inoltrare la connessione cifrata tra due dispositivi</td><td>Log tecnici a rotazione automatica</td></tr>
         </table>
         <p>Il <b>contenuto delle sessioni remote</b> (schermo, mouse, tastiera) è cifrato end-to-end tra i due dispositivi: il titolare non può vederlo e non lo conserva. Le <b>password</b> non vengono mai inviate al server: sono verificate con uno scambio di chiavi autenticato da password (SPAKE2) direttamente tra i dispositivi.</p>
-        <p>Il nome del computer e le password restano solo sul tuo dispositivo.</p>
+        <p>Il nome del computer, le password, l'elenco delle connessioni recenti e la rubrica (nomi e note che dai ai dispositivi) restano solo sul tuo dispositivo. Quando ti connetti, il dispositivo remoto comunica al tuo il nome del computer, per mostrarlo tra le connessioni recenti.</p>
+        <p>Per mostrare gli avvisi di servizio e segnalarti le nuove versioni, l'app scarica periodicamente gli avvisi attivi dal server di connessione e chiede all'API pubblica di GitHub qual è l'ultima release. Queste richieste non contengono l'ID del dispositivo né altri identificativi; GitHub riceve il tuo indirizzo IP come descritto sopra.</p>
 
         <h3>3.3 Email</h3>
         <p>Se ci scrivi, usiamo il tuo indirizzo e il messaggio solo per risponderti, e li conserviamo per il tempo necessario a farlo.</p>
@@ -146,5 +148,6 @@
   </footer>
   <script src="company.js"></script>
   <script src="legal.js"></script>
+  <script src="cookie-banner.js"></script>
 </body>
 </html>

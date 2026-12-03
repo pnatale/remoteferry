@@ -224,7 +224,8 @@ async fn main() {
 
     let mut router = Router::new()
         .route("/ws", get(ws_handler))
-        .route("/health", get(|| async { "ok" }));
+        .route("/health", get(|| async { "ok" }))
+        .route("/api/notices", get(admin::public_notices));
     if app.admin.enabled() {
         tokio::spawn(admin::sampler(app.clone()));
         router = router.merge(admin::routes());

@@ -30,6 +30,16 @@ impl Registry {
                  id      INTEGER PRIMARY KEY,
                  reason  TEXT NOT NULL DEFAULT '',
                  created INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS notices (
+                 id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                 created  INTEGER NOT NULL,
+                 expires  INTEGER,
+                 level    TEXT NOT NULL,
+                 title    TEXT NOT NULL,
+                 body     TEXT NOT NULL,
+                 title_en TEXT NOT NULL DEFAULT '',
+                 body_en  TEXT NOT NULL DEFAULT ''
              );",
         )?;
         Ok(Self { db: Mutex::new(db) })
@@ -91,6 +101,64 @@ impl Registry {
         )?;
         let rows = stmt.query_map(params![pattern, limit], |r| {
             Ok(DeviceRow { id: r.get(0)?, created: r.get(1)?, last_seen: r.get(2)?, blocked: r.get(3)? })
+        })?;
+        rows.collect()
+    }
+}
+
+/// An announcement shown in the apps' notification bell.
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct Notice {
+    #[serde(default)]
+    pub id: i64,
+    #[serde(default)]
+    pub created: i64,
+    /// Unix time after which the notice is hidden; `None` = never.
+    pub expires: Option<i64>,
+    /// `info`, `warning` or `critical`.
+    pub level: String,
+    pub title: String,
+    pub body: String,
+    #[serde(default)]
+    pub title_en: String,
+    #[serde(default)]
+    pub body_en: String,
+}
+
+impl Registry {
+    pub fn add_notice(&self, n: &Notice) -> rusqlite::Result<i64> {
+        let db = self.db.lock().unwrap();
+        db.execute(
+            "INSERT INTO notices (created, expires, level, title, body, title_en, body_en)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![now(), n.expires, n.level, n.title, n.body, n.title_en, n.body_en],
+        )?;
+        Ok(db.last_insert_rowid())
+    }
+
+    pub fn delete_notice(&self, id: i64) -> rusqlite::Result<bool> {
+        Ok(self.db.lock().unwrap().execute("DELETE FROM notices WHERE id = ?1", params![id])? > 0)
+    }
+
+    /// Newest first; `active_only` hides expired notices.
+    pub fn notices(&self, active_only: bool, limit: u32) -> rusqlite::Result<Vec<Notice>> {
+        let db = self.db.lock().unwrap();
+        let mut stmt = db.prepare(
+            "SELECT id, created, expires, level, title, body, title_en, body_en FROM notices
+              WHERE (?1 = 0 OR expires IS NULL OR expires > ?2)
+              ORDER BY created DESC, id DESC LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(params![active_only as i32, now(), limit], |r| {
+            Ok(Notice {
+                id: r.get(0)?,
+                created: r.get(1)?,
+                expires: r.get(2)?,
+                level: r.get(3)?,
+                title: r.get(4)?,
+                body: r.get(5)?,
+                title_en: r.get(6)?,
+                body_en: r.get(7)?,
+            })
         })?;
         rows.collect()
     }
@@ -165,5 +233,20 @@ mod tests {
         assert_eq!(r.list(Some(&a.to_string()[..3]), 10).unwrap().len(), 1);
         r.unblock(a).unwrap();
         assert!(!r.is_blocked(a));
+    }
+
+    #[test]
+    fn notices() {
+        let r = Registry::open(":memory:").unwrap();
+        let n = |title: &str, expires| Notice {
+            id: 0, created: 0, expires, level: "info".into(), title: title.into(), body: "b".into(),
+            title_en: String::new(), body_en: String::new(),
+        };
+        let a = r.add_notice(&n("live", None)).unwrap();
+        r.add_notice(&n("expired", Some(1))).unwrap();
+        assert_eq!(r.notices(true, 10).unwrap().len(), 1);
+        assert_eq!(r.notices(false, 10).unwrap().len(), 2);
+        assert!(r.delete_notice(a).unwrap());
+        assert!(r.notices(true, 10).unwrap().is_empty());
     }
 }

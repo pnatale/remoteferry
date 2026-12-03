@@ -87,6 +87,19 @@
   #login button { background: var(--accent); color: #fff; border: 0; border-radius: 10px; padding: 10px; font-weight: 700; }
   #login button:hover { background: var(--accent-dark); }
   #login .err { color: var(--crit-ink); font-size: 13px; min-height: 18px; }
+  .nform { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-bottom: 14px; }
+  .nform label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--text-secondary); }
+  .nform textarea { font: inherit; color: var(--text-primary); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; min-height: 70px; resize: vertical; }
+  .nform select { font: inherit; color: var(--text-primary); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; }
+  .nform .full { grid-column: 1 / -1; }
+  .nform .acts { grid-column: 1 / -1; justify-content: flex-start; align-items: center; gap: 12px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; padding: 7px 16px; }
+  .btn.primary:hover { background: var(--accent-dark); }
+  .lvl { display: inline-block; border-radius: 99px; padding: 1px 8px; font-size: 11.5px; font-weight: 700; }
+  .lvl.info { background: rgba(42,120,214,.14); color: var(--series-1); }
+  .lvl.warning { background: var(--warn-bg); color: var(--warn-ink); }
+  .lvl.critical { background: var(--crit-bg); color: var(--crit-ink); }
+  td .nb { color: var(--text-secondary); font-size: 12.5px; white-space: pre-line; }
   [hidden] { display: none !important; }
   @media (max-width: 1000px) { .tiles { grid-template-columns: repeat(3, 1fr); } .row2 { grid-template-columns: 1fr; } .kv { grid-template-columns: 1fr 1fr; } }
 </style>
@@ -144,6 +157,22 @@
       </div>
     </section>
     <section class="card">
+      <h2 data-i="notices_title"></h2><p class="sub" data-i="notices_help"></p>
+      <form class="nform" id="nform">
+        <label><span data-i="n_title"></span><input id="n-title" maxlength="120" required /></label>
+        <label><span data-i="n_title_en"></span><input id="n-title-en" maxlength="120" /></label>
+        <label><span data-i="n_body"></span><textarea id="n-body" maxlength="2000"></textarea></label>
+        <label><span data-i="n_body_en"></span><textarea id="n-body-en" maxlength="2000"></textarea></label>
+        <label><span data-i="n_level"></span><select id="n-level"><option value="info" data-i="lvl_info"></option><option value="warning" data-i="lvl_warning"></option><option value="critical" data-i="lvl_critical"></option></select></label>
+        <label><span data-i="n_days"></span><select id="n-days"><option value="1" data-i="d1"></option><option value="7" data-i="d7" selected></option><option value="30" data-i="d30"></option><option value="0" data-i="d0"></option></select></label>
+        <div class="acts"><button class="btn primary" data-i="publish"></button><span class="muted" id="n-msg"></span></div>
+      </form>
+      <div class="scroll"><table>
+        <thead><tr><th data-i="n_level"></th><th data-i="n_title"></th><th data-i="published"></th><th data-i="expires"></th><th></th></tr></thead>
+        <tbody id="notices"></tbody>
+      </table></div>
+    </section>
+    <section class="card">
       <h2 data-i="registry_title"></h2><p class="sub" data-i="registry_help"></p>
       <form class="search" id="search"><input id="q" inputmode="numeric" data-ph="search_id" /><button class="btn" data-i="search"></button></form>
       <div class="scroll"><table>
@@ -192,6 +221,11 @@ const I18N = {
     a_load: "High CPU load: {l} on {c} CPUs.", a_mem: "Low free memory: {p}% available.", a_relay: "Many relay allocations: {n}.",
     a_bw: "High bandwidth: {r}.", a_failures: "{n} failed authentications since the restart.", a_device: "Device {id} has {n} sessions open.",
     warning: "Warning", critical: "Critical", ok: "OK",
+    notices_title: "Notices to the apps", notices_help: "Shown in the bell of every app connected to this server (checked every 15 minutes and when the window opens).",
+    n_title: "Title", n_title_en: "Title in English (optional)", n_body: "Message", n_body_en: "Message in English (optional)",
+    n_level: "Level", n_days: "Visible for", lvl_info: "Information", lvl_warning: "Warning", lvl_critical: "Critical",
+    d1: "1 day", d7: "7 days", d30: "30 days", d0: "Until deleted", publish: "Publish", published: "Published", expires: "Expires",
+    never: "never", expired: "expired", delete: "Delete", confirm_delete_notice: "Delete this notice? It disappears from the apps.", n_done: "Published.",
   },
   it: {
     login_help: "Inserisci il token di amministrazione (RF_ADMIN_TOKEN sul server).", token: "Token admin", sign_in: "Accedi",
@@ -224,6 +258,11 @@ const I18N = {
     a_load: "Carico CPU alto: {l} su {c} CPU.", a_mem: "Poca memoria libera: {p}% disponibile.", a_relay: "Molte allocazioni relay: {n}.",
     a_bw: "Banda alta: {r}.", a_failures: "{n} autenticazioni fallite dall'ultimo riavvio.", a_device: "Il dispositivo {id} ha {n} sessioni aperte.",
     warning: "Attenzione", critical: "Critico", ok: "OK",
+    notices_title: "Avvisi alle app", notices_help: "Compaiono nella campanella di tutte le app collegate a questo server (controllo ogni 15 minuti e all'apertura della finestra).",
+    n_title: "Titolo", n_title_en: "Titolo in inglese (facoltativo)", n_body: "Messaggio", n_body_en: "Messaggio in inglese (facoltativo)",
+    n_level: "Livello", n_days: "Visibile per", lvl_info: "Informazione", lvl_warning: "Attenzione", lvl_critical: "Critico",
+    d1: "1 giorno", d7: "7 giorni", d30: "30 giorni", d0: "Finché non lo elimini", publish: "Pubblica", published: "Pubblicato", expires: "Scade",
+    never: "mai", expired: "scaduto", delete: "Elimina", confirm_delete_notice: "Eliminare questo avviso? Sparisce dalle app.", n_done: "Pubblicato.",
   },
 };
 let lang = localStorage.getItem("rf-admin-lang") || ((navigator.language || "en").toLowerCase().startsWith("it") ? "it" : "en");
@@ -282,7 +321,7 @@ $("login-form").onsubmit = async (e) => {
   } catch { $("login-err").textContent = t("net_error"); }
 };
 $("logout").onclick = () => showLogin();
-$("lang").onclick = () => { lang = lang === "it" ? "en" : "it"; localStorage.setItem("rf-admin-lang", lang); applyI18n(); if (last) render(last); loadDevices(); };
+$("lang").onclick = () => { lang = lang === "it" ? "en" : "it"; localStorage.setItem("rf-admin-lang", lang); applyI18n(); if (last) render(last); loadDevices(); loadNotices(); };
 
 // ---- charts ----
 function lineChart(el, points, series, fmt) {
@@ -473,6 +512,33 @@ async function loadDevices() {
 }
 $("search").onsubmit = (e) => { e.preventDefault(); loadDevices(); };
 
+async function loadNotices() {
+  try {
+    const r = await api("/admin/api/notices");
+    const { notices, now } = await r.json();
+    $("notices").innerHTML = notices.length
+      ? notices.map((n) => `<tr>
+          <td><span class="lvl ${esc(n.level)}">${esc(t("lvl_" + n.level))}</span></td>
+          <td><b>${esc(n.title)}</b>${n.body ? `<div class="nb">${esc(n.body)}</div>` : ""}${n.title_en ? `<div class="nb muted">EN: ${esc(n.title_en)}</div>` : ""}</td>
+          <td class="muted">${date(n.created)}</td>
+          <td>${n.expires == null ? esc(t("never")) : n.expires <= now ? `<span class="muted">${esc(t("expired"))}</span>` : date(n.expires)}</td>
+          <td><div class="acts"><button class="btn danger" data-del-notice="${n.id}">${esc(t("delete"))}</button></div></td></tr>`).join("")
+      : `<tr><td colspan="5" class="empty-row">—</td></tr>`;
+  } catch {}
+}
+$("nform").onsubmit = async (e) => {
+  e.preventDefault();
+  const body = {
+    level: $("n-level").value, days: Number($("n-days").value),
+    title: $("n-title").value, body: $("n-body").value, title_en: $("n-title-en").value, body_en: $("n-body-en").value,
+  };
+  try {
+    const r = await api("/admin/api/notices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (r.ok) { $("nform").reset(); $("n-days").value = "7"; $("n-msg").textContent = t("n_done"); setTimeout(() => ($("n-msg").textContent = ""), 3000); }
+  } catch {}
+  loadNotices();
+};
+
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("button");
   if (!b) return;
@@ -483,6 +549,11 @@ document.addEventListener("click", async (e) => {
     const reason = prompt(t("block_reason", { id: fmtId(b.dataset.block) }), "");
     if (reason === null) return;
     path = `/admin/api/devices/${b.dataset.block}/block`; body = JSON.stringify({ reason });
+  } else if (b.dataset.delNotice) {
+    if (!confirm(t("confirm_delete_notice"))) return;
+    b.disabled = true;
+    try { await api(`/admin/api/notices/${b.dataset.delNotice}/delete`, { method: "POST" }); } catch {}
+    return loadNotices();
   } else if (b.dataset.unblock) { if (!confirm(t("confirm_unblock", { id: fmtId(b.dataset.unblock) }))) return; path = `/admin/api/devices/${b.dataset.unblock}/unblock`; }
   if (!path) return;
   b.disabled = true;
@@ -499,7 +570,7 @@ async function tick() {
 }
 function start(first) {
   $("login").hidden = true; $("app").hidden = false;
-  prev = null; last = first; render(first); loadDevices();
+  prev = null; last = first; render(first); loadDevices(); loadNotices();
   clearInterval(timer); timer = setInterval(tick, 5000);
 }
 

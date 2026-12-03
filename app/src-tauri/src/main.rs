@@ -1,10 +1,12 @@
 // Hide the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod book;
 mod settings;
 
 use rf_core::{permissions, signaling::Status, CoreEvent, Engine, PasswordVerifier};
 use serde::Serialize;
+use book::{Book, BookStore};
 use settings::Store;
 use std::{
     collections::HashMap,
@@ -16,6 +18,7 @@ use tauri::{
     AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_opener::OpenerExt;
 
 #[derive(Clone, Serialize)]
 struct HostSessionView {
@@ -36,6 +39,7 @@ struct OfferView {
 struct AppState {
     engine: Engine,
     store: Mutex<Store>,
+    book: Mutex<BookStore>,
     host_sessions: Mutex<Vec<HostSessionView>>,
     offers: Mutex<HashMap<String, OfferView>>,
 }
@@ -57,6 +61,21 @@ struct StateView {
     permissions: permissions::Permissions,
     host_sessions: Vec<HostSessionView>,
     version: String,
+    /// Public notices of the connected server (shown in the bell).
+    notices_url: Option<String>,
+}
+
+/// `wss://host/ws` -> `https://host/api/notices`.
+fn notices_url(server: &str) -> Option<String> {
+    let (scheme, rest) = if let Some(r) = server.strip_prefix("wss://") {
+        ("https", r)
+    } else if let Some(r) = server.strip_prefix("ws://") {
+        ("http", r)
+    } else {
+        return None;
+    };
+    let host = rest.split('/').next().filter(|h| !h.is_empty())?;
+    Some(format!("{scheme}://{host}/api/notices"))
 }
 
 // ---------------------------------------------------------------- commands --
@@ -85,7 +104,54 @@ fn get_state(app: AppHandle, state: State<AppState>) -> StateView {
         permissions: permissions::check(),
         host_sessions: state.host_sessions.lock().unwrap().clone(),
         version: env!("CARGO_PKG_VERSION").into(),
+        notices_url: notices_url(&store.server_url()),
     }
+}
+
+// ---- address book ----
+
+fn normalize_id(id: &str) -> Result<String, String> {
+    rf_core::parse_id(id).map(rf_core::format_id).ok_or_else(|| "invalid_id".into())
+}
+
+#[tauri::command]
+fn get_book(state: State<AppState>) -> Book {
+    state.book.lock().unwrap().data.clone()
+}
+
+#[tauri::command]
+fn save_contact(app: AppHandle, state: State<AppState>, id: String, name: String, note: Option<String>) -> Result<(), String> {
+    let id = normalize_id(&id)?;
+    state.book.lock().unwrap().save_contact(&id, &name, note.as_deref().unwrap_or(""));
+    let _ = app.emit("book", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn delete_contact(app: AppHandle, state: State<AppState>, id: String) {
+    state.book.lock().unwrap().delete_contact(&id);
+    let _ = app.emit("book", ());
+}
+
+#[tauri::command]
+fn forget_recent(app: AppHandle, state: State<AppState>, id: Option<String>) {
+    let mut book = state.book.lock().unwrap();
+    match id {
+        Some(id) => book.forget_recent(&id),
+        None => book.clear_recent(),
+    }
+    drop(book);
+    let _ = app.emit("book", ());
+}
+
+/// Opens a RemoteFerry web page (downloads, release notes) in the browser.
+#[tauri::command]
+fn open_external(app: AppHandle, url: String) -> Result<(), String> {
+    const ALLOWED: [&str; 2] = ["https://github.com/pnatale/remoteferry/", "https://remoteferry.com/"];
+    if !ALLOWED.iter().any(|p| url.starts_with(p)) {
+        return Err("url_not_allowed".into());
+    }
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -255,6 +321,8 @@ fn handle_event(app: &AppHandle, ev: CoreEvent) {
                     ice: serde_json::to_value(ice).unwrap_or_default(),
                 },
             );
+            state.book.lock().unwrap().record(&rf_core::format_id(*target), host_name, host_os);
+            let _ = app.emit("book", ());
             open_viewer(app, &s, &format!("{} – {}", rf_core::format_id(*target), host_name));
         }
         _ => {}
@@ -276,11 +344,13 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .setup(move |app| {
             let handle = app.handle().clone();
             let dir = app.path().app_config_dir()?;
             let store = Store::load(&dir);
+            let book = BookStore::load(&dir);
             let key = store.device_key().expect("device key");
             let host_name = hostname::get().map(|h| h.to_string_lossy().into_owned()).unwrap_or_default();
             let (engine, mut events) = tauri::async_runtime::block_on(async {
@@ -289,6 +359,7 @@ fn main() {
             app.manage(AppState {
                 engine,
                 store: Mutex::new(store),
+                book: Mutex::new(book),
                 host_sessions: Mutex::new(Vec::new()),
                 offers: Mutex::new(HashMap::new()),
             });
@@ -361,6 +432,11 @@ fn main() {
             viewer_answer,
             close_session,
             request_permissions,
+            get_book,
+            save_contact,
+            delete_contact,
+            forget_recent,
+            open_external,
             quit
         ])
         .build(tauri::generate_context!())
@@ -373,4 +449,14 @@ fn main() {
             }
             let _ = (app, event);
         });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn notices_url() {
+        assert_eq!(super::notices_url("wss://connect.remoteferry.com/ws").as_deref(), Some("https://connect.remoteferry.com/api/notices"));
+        assert_eq!(super::notices_url("ws://127.0.0.1:21119/ws").as_deref(), Some("http://127.0.0.1:21119/api/notices"));
+        assert_eq!(super::notices_url("https://x"), None);
+    }
 }
