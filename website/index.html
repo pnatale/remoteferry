@@ -291,13 +291,14 @@ docker compose up -d</pre>
     const gh = `https://github.com/${REPO}`;
     document.querySelectorAll(".gh").forEach(a => a.href = gh);
     document.querySelectorAll(".gh-sec").forEach(a => a.href = `${gh}/security`);
-    // Direct download links. The fallbacks point at the current release; the
-    // GitHub API then swaps in the files of whatever release is the latest.
+    // Direct download links. The fallbacks ("tag/file") point at a release that
+    // has the file; the GitHub API then swaps in the files of the latest release
+    // when it has them.
     const FALLBACK = {
-      "win": "RemoteFerry_0.1.3_x64-setup.exe",
-      "mac-arm": "RemoteFerry_0.1.3_aarch64.dmg",
-      "mac-intel": "RemoteFerry_0.1.3_x64.dmg",
-      "msi": "RemoteFerry_0.1.3_x64_en-US.msi",
+      "win": "v0.1.5/RemoteFerry_0.1.5_x64-setup.exe",
+      "mac-arm": "v0.1.5/RemoteFerry_0.1.5_aarch64.dmg",
+      "mac-intel": "v0.1.3/RemoteFerry_0.1.3_x64.dmg",
+      "msi": "v0.1.5/RemoteFerry_0.1.5_x64_en-US.msi",
     };
     const MATCH = {
       "win": n => n.endsWith("-setup.exe"),
@@ -310,7 +311,7 @@ docker compose up -d</pre>
       document.querySelectorAll(".dl").forEach(a => {
         const k = a.dataset.asset;
         const hit = assets && assets.find(x => MATCH[k](x.name));
-        a.href = hit ? hit.browser_download_url : `${gh}/releases/latest/download/${FALLBACK[k]}`;
+        a.href = hit ? hit.browser_download_url : `${gh}/releases/download/${FALLBACK[k]}`;
       });
     }
     document.querySelectorAll(".gh-rel").forEach(a => a.href = `${gh}/releases/latest`);
