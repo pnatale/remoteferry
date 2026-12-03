@@ -83,6 +83,7 @@ async function start() {
     dc = e.channel;
     dc.onopen = () => {
       send({ t: "hello" });
+      send({ t: "quality", m: $("quality").value });
       send({ t: "kf" });
     };
     dc.onmessage = (m) => onControl(JSON.parse(m.data));
@@ -98,7 +99,12 @@ async function start() {
 }
 
 function onControl(msg) {
-  if (msg.t === "monitors") {
+  if (msg.t === "ping") {
+    send({ t: "pong", n: msg.n });
+  } else if (msg.t === "stats") {
+    const mbps = (msg.kbps / 1000).toFixed(msg.kbps < 10000 ? 1 : 0);
+    $("stats").textContent = `${msg.fps} fps · ${mbps} Mbit/s` + (msg.rtt != null ? ` · ${msg.rtt} ms` : "");
+  } else if (msg.t === "monitors") {
     const box = $("monitors");
     box.innerHTML = "";
     if (msg.list.length > 1) {
@@ -211,4 +217,15 @@ listen("core", ({ payload: ev }) => {
 start().catch((err) => {
   console.error(err);
   end("viewer.lost");
+});
+
+// ---- quality ----
+const QUALITY_KEY = "rf-quality";
+$("quality").value = ["auto", "speed", "smooth"].includes(localStorage.getItem(QUALITY_KEY))
+  ? localStorage.getItem(QUALITY_KEY)
+  : "auto";
+$("quality").addEventListener("change", (e) => {
+  localStorage.setItem(QUALITY_KEY, e.target.value);
+  send({ t: "quality", m: e.target.value });
+  video.focus();
 });

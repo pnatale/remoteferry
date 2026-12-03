@@ -8,6 +8,7 @@ mod engine;
 mod host;
 pub mod input;
 mod media;
+mod rate;
 pub mod monitors;
 pub mod permissions;
 mod rtc;

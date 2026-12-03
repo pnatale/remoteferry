@@ -15,4 +15,6 @@ async fn main() {
     }
 }
 
-fn tracing_subscriber_init() {}
+fn tracing_subscriber_init() {
+    tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::from_default_env()).init();
+}

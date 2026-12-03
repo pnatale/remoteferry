@@ -115,7 +115,12 @@ window.RF_I18N = {
     "viewer.lost": "Connection lost.",
     "viewer.err_screen_permission": "The remote Mac has not allowed Screen Recording for RemoteFerry.",
     "viewer.err_input_permission": "The remote Mac has not allowed Accessibility: you can see but not control.",
-    "viewer.err_capture_failed": "The remote screen could not be captured."
+    "viewer.err_capture_failed": "The remote screen could not be captured.",
+    "viewer.quality_auto": "Quality: automatic",
+    "viewer.quality_speed": "Quality: speed",
+    "viewer.quality_smooth": "Quality: smoothness",
+    "viewer.quality_help": "Automatic adapts to the connection. Speed favours responsiveness, smoothness goes up to 60 frames per second.",
+    "viewer.stats_help": "Frames per second, data received and round-trip time"
   },
   it: {
     "book.recent": "Recenti",
@@ -230,7 +235,12 @@ window.RF_I18N = {
     "viewer.lost": "Connessione persa.",
     "viewer.err_screen_permission": "Il Mac remoto non ha consentito la Registrazione schermo a RemoteFerry.",
     "viewer.err_input_permission": "Il Mac remoto non ha consentito l'Accessibilità: puoi vedere ma non controllare.",
-    "viewer.err_capture_failed": "Impossibile catturare lo schermo remoto."
+    "viewer.err_capture_failed": "Impossibile catturare lo schermo remoto.",
+    "viewer.quality_auto": "Qualità: automatica",
+    "viewer.quality_speed": "Qualità: velocità",
+    "viewer.quality_smooth": "Qualità: fluidità",
+    "viewer.quality_help": "Automatica si adatta alla connessione. Velocità privilegia la reattività, fluidità arriva fino a 60 fotogrammi al secondo.",
+    "viewer.stats_help": "Fotogrammi al secondo, dati ricevuti e tempo di risposta"
   }
 };
 

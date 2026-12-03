@@ -18,6 +18,9 @@
     .notice[hidden] { display: none; }
     .warn { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: var(--warn); color: #1b1300; padding: 8px 14px; border-radius: 8px; font-size: 13px; max-width: 90%; }
     .warn[hidden] { display: none; }
+    .toolbar select { background: rgba(255,255,255,.08); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 8px; padding: 4px 6px; font: inherit; font-size: 12px; }
+    .toolbar select option { color: #111; }
+    #stats { font-size: 11px; color: #a9b8ca; font-variant-numeric: tabular-nums; white-space: nowrap; }
   </style>
   <script src="i18n.js"></script>
   <script src="viewer.js" defer></script>
@@ -31,6 +34,12 @@
     <label id="swap-wrap" hidden data-i18n-title="viewer.swap_keys_help">
       <input type="checkbox" id="swap" checked /> <span data-i18n="viewer.swap_keys"></span>
     </label>
+    <span id="stats" data-i18n-title="viewer.stats_help"></span>
+    <select id="quality" data-i18n-title="viewer.quality_help">
+      <option value="auto" data-i18n="viewer.quality_auto"></option>
+      <option value="speed" data-i18n="viewer.quality_speed"></option>
+      <option value="smooth" data-i18n="viewer.quality_smooth"></option>
+    </select>
     <button class="btn secondary" id="fullscreen" data-i18n="viewer.fullscreen"></button>
     <button class="btn danger" id="disconnect" data-i18n="viewer.disconnect"></button>
   </div>

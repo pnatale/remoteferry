@@ -4,8 +4,9 @@
 use crate::{
     engine::{kind_is_unattended, CoreEvent, SessionInput, Shared},
     input::{InputEvent, Injector},
-    media::Pipeline,
+    media::{Pipeline, Quality},
     monitors::{self, MonitorInfo},
+    rate::{self, Controller, Mode},
     rtc,
 };
 use rf_proto::{
@@ -16,15 +17,21 @@ use rf_proto::{
 use serde::Deserialize;
 use std::{
     collections::{HashMap, VecDeque},
-    sync::{atomic::AtomicBool, Arc},
+    sync::{
+        atomic::{AtomicBool, AtomicU32, Ordering},
+        Arc,
+    },
     time::{Duration, Instant},
 };
 use tokio::sync::mpsc;
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 use webrtc::{
     data_channel::data_channel_message::DataChannelMessage,
     peer_connection::{peer_connection_state::RTCPeerConnectionState, sdp::session_description::RTCSessionDescription},
-    rtcp::payload_feedbacks::{full_intra_request::FullIntraRequest, picture_loss_indication::PictureLossIndication},
+    rtcp::{
+        payload_feedbacks::{full_intra_request::FullIntraRequest, picture_loss_indication::PictureLossIndication},
+        receiver_report::ReceiverReport,
+    },
 };
 
 // ------------------------------------------------------------------ lockout --
@@ -192,6 +199,12 @@ enum ControlMsg {
     Monitor { i: usize },
     #[serde(rename = "kf")]
     Keyframe,
+    /// Answer to our `ping` (adaptive quality).
+    #[serde(rename = "pong")]
+    Pong { n: u64 },
+    /// The viewer's quality preference.
+    #[serde(rename = "quality")]
+    Quality { m: Mode },
 }
 
 async fn session_inner(
@@ -225,12 +238,19 @@ async fn session_inner(
     }));
 
     let kf = force_kf.clone();
+    // Packet loss reported by the viewer, in 1/256 (RTCP "fraction lost").
+    let loss = Arc::new(AtomicU32::new(0));
+    let loss_w = loss.clone();
     tokio::spawn(async move {
         while let Ok((packets, _)) = sender.read_rtcp().await {
             for p in packets {
                 let any = p.as_any();
                 if any.is::<PictureLossIndication>() || any.is::<FullIntraRequest>() {
-                    kf.store(true, std::sync::atomic::Ordering::Relaxed);
+                    kf.store(true, Ordering::Relaxed);
+                } else if let Some(rr) = any.downcast_ref::<ReceiverReport>() {
+                    if let Some(r) = rr.reports.first() {
+                        loss_w.store(r.fraction_lost as u32, Ordering::Relaxed);
+                    }
                 }
             }
         }
@@ -268,12 +288,19 @@ async fn session_inner(
     };
     let rt = tokio::runtime::Handle::current();
     let (err_tx, mut err_rx) = mpsc::channel::<String>(1);
+    let quality = Arc::new(Quality::new(rate::START_BITRATE, crate::media::FPS));
+    let mut control = Controller::new(Mode::Auto);
     let start_pipeline = |m: MonitorInfo| {
         let err_tx = err_tx.clone();
-        Pipeline::start(m, track.clone(), rt.clone(), force_kf.clone(), move |e| {
+        Pipeline::start(m, track.clone(), rt.clone(), force_kf.clone(), quality.clone(), move |e| {
             let _ = err_tx.try_send(e);
         })
     };
+    let mut ticker = tokio::time::interval(Duration::from_millis(250));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut ticks = 0u64;
+    let mut last_tick = Instant::now();
+    let mut last_stats = (Instant::now(), 0u64, 0u64);
     let mut active = 0usize;
     let mut pipeline = Some(start_pipeline(first.clone()));
     let injector = Injector::new(first);
@@ -304,6 +331,42 @@ async fn session_inner(
                 }
                 _ => {}
             },
+            _ = ticker.tick() => {
+                let now = Instant::now();
+                ticks += 1;
+                control.report_loss(loss.load(Ordering::Relaxed) as f64 / 256.0);
+                if ticks.is_multiple_of(2) {
+                    if let Some(n) = control.ping(now) {
+                        let _ = dc.send_text(serde_json::json!({ "t": "ping", "n": n }).to_string()).await;
+                    }
+                }
+                let (bps, fps) = control.tick(
+                    now,
+                    now.duration_since(last_tick),
+                    quality.pixels.load(Ordering::Relaxed),
+                    quality.encode_us.load(Ordering::Relaxed),
+                );
+                last_tick = now;
+                quality.bitrate.store(bps, Ordering::Relaxed);
+                quality.fps.store(fps, Ordering::Relaxed);
+                // Once a second: what is actually being sent, for the viewer's toolbar.
+                if ticks.is_multiple_of(4) {
+                    let bytes = quality.sent_bytes.load(Ordering::Relaxed);
+                    let frames = quality.sent_frames.load(Ordering::Relaxed);
+                    let secs = now.duration_since(last_stats.0).as_secs_f64().max(0.001);
+                    let stats = serde_json::json!({
+                        "t": "stats",
+                        "fps": ((frames - last_stats.2) as f64 / secs).round(),
+                        "kbps": ((bytes - last_stats.1) as f64 * 8.0 / 1000.0 / secs).round(),
+                        "target_kbps": bps / 1000,
+                        "max_fps": fps,
+                        "rtt": control.rtt_ms(),
+                    });
+                    last_stats = (now, bytes, frames);
+                    debug!("stats: {stats}");
+                    let _ = dc.send_text(stats.to_string()).await;
+                }
+            },
             err = err_rx.recv() => {
                 let code = if crate::permissions::check().screen_recording { "capture_failed" } else { "screen_permission" };
                 warn!("capture error: {err:?}");
@@ -321,12 +384,17 @@ async fn session_inner(
                                 let _ = dc.send_text(serde_json::json!({ "t": "error", "code": "input_permission" }).to_string()).await;
                             }
                         }
-                        ControlMsg::Keyframe => force_kf.store(true, std::sync::atomic::Ordering::Relaxed),
+                        ControlMsg::Keyframe => force_kf.store(true, Ordering::Relaxed),
+                        ControlMsg::Pong { n } => control.pong(n, Instant::now()),
+                        ControlMsg::Quality { m } => {
+                            info!("quality mode: {m:?}");
+                            control.set_mode(m);
+                        }
                         ControlMsg::Monitor { i } => {
                             if let Some(m) = monitors.get(i).cloned() {
                                 active = i;
                                 drop(pipeline.take()); // stop the old capture first
-                                force_kf.store(true, std::sync::atomic::Ordering::Relaxed);
+                                force_kf.store(true, Ordering::Relaxed);
                                 pipeline = Some(start_pipeline(m.clone()));
                                 injector.set_monitor(m);
                                 let _ = dc.send_text(monitors_msg(active)).await;

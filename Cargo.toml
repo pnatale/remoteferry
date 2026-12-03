@@ -13,3 +13,9 @@ repository = "https://github.com/pnatale/remoteferry"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# The video encoder is C code: unoptimized it is too slow to judge frame rates in development.
+[profile.dev.package.openh264-sys2]
+opt-level = 3
+[profile.dev.package.openh264]
+opt-level = 3
