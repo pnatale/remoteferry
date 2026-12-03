@@ -23,6 +23,32 @@
     .warn[hidden] { display: none; }
     .toolbar select { background: rgba(255,255,255,.08); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 8px; padding: 4px 6px; font: inherit; font-size: 12px; }
     .toolbar select option { color: #111; }
+    #stage .side-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(380px, 92%); border-radius: 0; border-width: 0 0 0 1px; z-index: 3; }
+    .files-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 14px; padding: 12px 14px; }
+    .files-body h3 { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+    .files-send { display: flex; flex-direction: column; gap: 8px; }
+    .files-send .hint { margin: 0; }
+    .xfer { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; font-size: 13px; padding: 8px 0; border-top: 1px solid var(--border); }
+    .xfer .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+    .xfer small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+    .xfer small.err { color: var(--danger, #c0392b); }
+    .xfer .bar { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: var(--border); overflow: hidden; }
+    .xfer .bar i { display: block; height: 100%; width: 0; background: var(--orange); }
+    .xfer button { border: 0; background: transparent; color: var(--brand, #c2541c); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; padding: 2px 4px; }
+    .fs-roots { display: flex; flex-wrap: wrap; gap: 6px; }
+    .fs-roots button { border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 99px; padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+    .fs-path { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .fs-path span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+    .fs-path button { border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 8px; padding: 2px 8px; cursor: pointer; }
+    .fs-list { display: flex; flex-direction: column; }
+    .fs-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+    .fs-row:hover { background: var(--soft, rgba(127,127,127,.12)); }
+    .fs-row .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fs-row small { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+    .fs-row svg { flex: none; color: var(--muted); }
+    .fs-empty { color: var(--muted); font-size: 12.5px; padding: 8px 4px; }
+    .drop-hint { position: absolute; inset: 12px; border: 2px dashed var(--orange); border-radius: 14px; background: rgba(5,16,29,.7); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; z-index: 4; pointer-events: none; }
+    .drop-hint[hidden] { display: none; }
     #stats { font-size: 11px; color: #a9b8ca; font-variant-numeric: tabular-nums; white-space: nowrap; }
   </style>
   <script src="i18n.js"></script>
@@ -44,6 +70,7 @@
       <option value="smooth" data-i18n="viewer.quality_smooth"></option>
     </select>
     <button class="btn secondary" id="clip-btn" hidden data-i18n="viewer.clip" data-i18n-title="viewer.clip_help"></button>
+    <button class="btn secondary" id="files-open" hidden data-i18n="files.title" data-i18n-title="files.help"></button>
     <button class="btn secondary chat-toggle" id="chat-open" hidden><span data-i18n="chat.title"></span><span class="badge" id="chat-badge" hidden></span></button>
     <button class="btn secondary" id="fullscreen" data-i18n="viewer.fullscreen"></button>
     <button class="btn danger" id="disconnect" data-i18n="viewer.disconnect"></button>
@@ -52,6 +79,25 @@
     <video id="video" autoplay playsinline muted tabindex="0"></video>
     <div class="notice" id="notice"><div class="spinner"></div><div id="notice-text"></div></div>
     <div class="warn" id="warn" hidden></div>
+    <div class="drop-hint" id="drop-hint" hidden data-i18n="files.drop"></div>
+    <aside class="chat-panel side-panel" id="files" hidden>
+      <header><strong data-i18n="files.title"></strong><button type="button" class="icon-btn" id="files-close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+      <div class="files-body">
+        <section class="files-send">
+          <h3 data-i18n="files.send_title"></h3>
+          <button class="btn" type="button" id="files-pick" data-i18n="files.pick"></button>
+          <input type="file" id="files-input" multiple hidden />
+          <p class="hint" data-i18n="files.send_hint"></p>
+          <div id="xfers"></div>
+        </section>
+        <section>
+          <h3 data-i18n="files.remote_title"></h3>
+          <div class="fs-roots" id="fs-roots"></div>
+          <div class="fs-path"><button type="button" id="fs-up" aria-label="Up">↑</button><span id="fs-path"></span></div>
+          <div class="fs-list" id="fs-list"></div>
+        </section>
+      </div>
+    </aside>
     <aside class="chat-panel" id="chat" hidden>
       <header><strong data-i18n="chat.title"></strong><button type="button" class="icon-btn" id="chat-close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
       <div class="chat-log" id="chat-log"></div>

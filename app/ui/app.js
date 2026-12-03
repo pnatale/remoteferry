@@ -755,6 +755,9 @@ listen("core", ({ payload: ev }) => {
       else if (!hostChat.open) openHostChat(ev.session);
       else hostChat.unread.set(ev.session, (hostChat.unread.get(ev.session) || 0) + 1);
       break;
+    case "host_file_received":
+      toast(t("files.received", { name: ev.name }), false, 6000);
+      break;
     case "presence":
       presence.online = new Set(ev.online.map(formatId));
       presence.known = true;

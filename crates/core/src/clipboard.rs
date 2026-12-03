@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 use tracing::warn;
 
 /// Largest clipboard text that is synced (fits one data-channel message).
-pub const CLIP_MAX_BYTES: usize = 48 * 1024;
+pub const CLIP_MAX_BYTES: usize = 30 * 1024;
 
 const POLL: Duration = Duration::from_millis(500);
 

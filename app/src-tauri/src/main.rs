@@ -42,6 +42,14 @@ struct AppState {
     book: Mutex<BookStore>,
     host_sessions: Mutex<Vec<HostSessionView>>,
     offers: Mutex<HashMap<String, OfferView>>,
+    /// Viewer: files being received from a remote computer, by handle.
+    downloads: Mutex<HashMap<u32, Download>>,
+}
+
+struct Download {
+    file: std::fs::File,
+    part: std::path::PathBuf,
+    target: std::path::PathBuf,
 }
 
 #[derive(Serialize)]
@@ -301,6 +309,74 @@ fn clipboard_write(text: String) {
     }
 }
 
+// ---- viewer: files received from the remote computer ----
+
+/// `name.ext`, or `name (2).ext` ... when it already exists.
+fn unique_path(path: std::path::PathBuf) -> std::path::PathBuf {
+    if !path.exists() {
+        return path;
+    }
+    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    (2..10_000)
+        .map(|n| path.with_file_name(format!("{stem} ({n}){ext}")))
+        .find(|p| !p.exists())
+        .unwrap_or(path)
+}
+
+/// Start saving a file into Downloads; returns a handle for `dl_chunk`.
+#[tauri::command]
+fn dl_begin(app: AppHandle, state: State<AppState>, name: String) -> Result<u32, String> {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+    let dir = app.path().download_dir().or_else(|_| app.path().home_dir()).map_err(|e| e.to_string())?;
+    let name = rf_core::safe_file_name(&name);
+    let handle = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let part = dir.join(format!(".{name}.{handle}.rfpart"));
+    let file = std::fs::File::create(&part).map_err(|e| e.to_string())?;
+    state.downloads.lock().unwrap().insert(handle, Download { file, part, target: dir.join(name) });
+    Ok(handle)
+}
+
+/// Raw bytes of a download; the handle travels in the `x-dl` header.
+#[tauri::command]
+fn dl_chunk(state: State<AppState>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    use std::io::Write;
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("expected bytes".into()) };
+    let handle: u32 = request
+        .headers()
+        .get("x-dl")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse().ok())
+        .ok_or("missing handle")?;
+    let mut downloads = state.downloads.lock().unwrap();
+    let d = downloads.get_mut(&handle).ok_or("unknown handle")?;
+    d.file.write_all(data).map_err(|e| e.to_string())
+}
+
+/// Finish a download: returns where the file was saved.
+#[tauri::command]
+fn dl_end(state: State<AppState>, handle: u32) -> Result<String, String> {
+    let d = state.downloads.lock().unwrap().remove(&handle).ok_or("unknown handle")?;
+    drop(d.file);
+    let target = unique_path(d.target);
+    std::fs::rename(&d.part, &target).map_err(|e| e.to_string())?;
+    Ok(target.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn dl_abort(state: State<AppState>, handle: u32) {
+    if let Some(d) = state.downloads.lock().unwrap().remove(&handle) {
+        drop(d.file);
+        let _ = std::fs::remove_file(d.part);
+    }
+}
+
+/// Show a file in Finder / Explorer.
+#[tauri::command]
+fn reveal_file(app: AppHandle, path: String) -> Result<(), String> {
+    app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn request_permissions() {
     permissions::request();
@@ -327,6 +403,8 @@ fn open_viewer(app: &AppHandle, session: &str, title: &str) {
     if let Err(e) = WebviewWindowBuilder::new(app, &label, url)
         .title(title)
         .inner_size(1280.0, 800.0)
+        // Files dropped on the window go to the page (file transfer), not to Tauri.
+        .disable_drag_drop_handler()
         .min_inner_size(640.0, 400.0)
         .build()
     {
@@ -407,6 +485,7 @@ fn main() {
                 book: Mutex::new(book),
                 host_sessions: Mutex::new(Vec::new()),
                 offers: Mutex::new(HashMap::new()),
+                downloads: Mutex::new(HashMap::new()),
             });
             tauri::async_runtime::spawn(async move {
                 while let Some(ev) = events.recv().await {
@@ -479,6 +558,11 @@ fn main() {
             request_permissions,
             clipboard_read,
             clipboard_write,
+            dl_begin,
+            dl_chunk,
+            dl_end,
+            dl_abort,
+            reveal_file,
             get_book,
             save_contact,
             delete_contact,

@@ -6,6 +6,7 @@
 
 mod clipboard;
 mod engine;
+mod files;
 mod host;
 pub mod input;
 mod media;
@@ -17,6 +18,7 @@ pub mod signaling;
 mod viewer;
 
 pub use engine::{generate_one_time, CoreEvent, Engine};
+pub use files::safe_name as safe_file_name;
 pub use rf_proto::{
     crypto::{DeviceKey, PasswordVerifier},
     format_id, parse_id,

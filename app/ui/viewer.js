@@ -103,6 +103,7 @@ function onControl(msg) {
   if (msg.t === "caps") {
     $("chat-open").hidden = !msg.chat;
     clipCaps(!!msg.clip);
+    filesCaps(!!msg.files);
   } else if (msg.t === "clip") {
     clipFromHost(String(msg.text || ""));
   } else if (msg.t === "chat") {
@@ -208,6 +209,7 @@ function chatAdd(text, mine) {
 }
 function chatShow(show) {
   $("chat").hidden = !show;
+  if (show) $("files").hidden = true;
   if (show) {
     releaseAll();
     chatUnread = 0;
@@ -228,7 +230,7 @@ $("chat-form").addEventListener("submit", (e) => {
   $("chat-input").value = "";
 });
 /** Keys typed in the chat stay in the chat. */
-const inChat = (e) => e.target instanceof Element && e.target.closest("#chat");
+const inChat = (e) => e.target instanceof Element && e.target.closest("#chat, #files");
 
 window.addEventListener("keydown", (e) => {
   if (inChat(e)) return;
@@ -274,7 +276,7 @@ start().catch((err) => {
 
 // ---- clipboard sync (hosts from 0.1.7 announce it with caps.clip) ----
 const CLIP_KEY = "rf-clipsync";
-const CLIP_MAX_BYTES = 48 * 1024;
+const CLIP_MAX_BYTES = 30 * 1024;
 const clip = { on: localStorage.getItem(CLIP_KEY) !== "off", host: false, last: null };
 function clipButton() {
   $("clip-btn").hidden = !clip.host;
@@ -315,6 +317,301 @@ $("clip-btn").onclick = () => {
 // Text copied in another app shows up when you come back to this window.
 window.addEventListener("focus", clipPush);
 setInterval(() => document.hasFocus() && clipPush(), 1000);
+
+// ---- file transfer (hosts from 0.1.7 announce it with caps.files) ----
+const ICON_DIR = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+const ICON_FILE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+let fdc = null;
+const xfer = { nextId: 1, upQueue: [], up: null, downQueue: [], down: null, path: "", sep: "/", parent: null, entries: [], roots: [] };
+
+function fmtSize(n) {
+  if (n < 1024) return `${n} B`;
+  const u = ["KB", "MB", "GB", "TB"];
+  let i = -1;
+  do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
+  return `${n.toFixed(n < 10 ? 1 : 0)} ${u[i]}`;
+}
+function fsend(obj) {
+  if (fdc && fdc.readyState === "open") fdc.send(JSON.stringify(obj));
+}
+function filesCaps(supported) {
+  $("files-open").hidden = !supported;
+  if (supported && !fdc && pc) {
+    fdc = pc.createDataChannel("files");
+    fdc.binaryType = "arraybuffer";
+    fdc.bufferedAmountLowThreshold = 256 * 1024;
+    fdc.onopen = () => {
+      pumpUploads();
+      pumpDownloads();
+      if (!$("files").hidden) fsList(xfer.path);
+    };
+    fdc.onmessage = (m) => (typeof m.data === "string" ? onFileMsg(JSON.parse(m.data)) : onFileChunk(m.data));
+    fdc.onclose = () => {
+      fdc = null;
+      for (const x of [xfer.up, xfer.down, ...xfer.upQueue, ...xfer.downQueue]) if (x) rowState(x.id, t("files.failed"), true);
+      if (xfer.down?.handle) invoke("dl_abort", { handle: xfer.down.handle }).catch(() => {});
+      xfer.up = xfer.down = null;
+      xfer.upQueue = [];
+      xfer.downQueue = [];
+    };
+  }
+}
+
+// One row per transfer, newest first.
+function addRow(id, name, size, dir) {
+  const row = document.createElement("div");
+  row.className = "xfer";
+  row.id = `x${id}`;
+  const n = document.createElement("span");
+  n.className = "name";
+  n.textContent = `${dir === "up" ? "↑" : "↓"} ${name}`;
+  n.title = name;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = t("files.cancel");
+  b.onclick = () => cancelTransfer(id);
+  const bar = document.createElement("div");
+  bar.className = "bar";
+  bar.append(document.createElement("i"));
+  const st = document.createElement("small");
+  st.textContent = `${fmtSize(size)} · ${t("files.queued")}`;
+  row.append(n, b, bar, st);
+  row.dataset.size = size;
+  $("xfers").prepend(row);
+}
+function rowProgress(id, done) {
+  const row = $(`x${id}`);
+  if (!row) return;
+  const size = Number(row.dataset.size) || 1;
+  row.querySelector(".bar i").style.width = `${Math.min(100, (done / size) * 100)}%`;
+  row.querySelector("small").textContent = `${fmtSize(done)} / ${fmtSize(size)}`;
+}
+function rowState(id, text, isError = false, action = null) {
+  const row = $(`x${id}`);
+  if (!row) return;
+  const st = row.querySelector("small");
+  st.textContent = text;
+  st.classList.toggle("err", isError);
+  const b = row.querySelector("button");
+  if (action) {
+    b.textContent = action.label;
+    b.onclick = action.run;
+  } else {
+    b.remove();
+  }
+  if (!isError) row.querySelector(".bar i").style.width = "100%";
+}
+function cancelTransfer(id) {
+  xfer.upQueue = xfer.upQueue.filter((u) => u.id !== id);
+  xfer.downQueue = xfer.downQueue.filter((d) => d.id !== id);
+  if (xfer.up?.id === id) {
+    xfer.up.cancelled = true;
+    fsend({ t: "cancel", id });
+    xfer.up = null;
+    pumpUploads();
+  }
+  if (xfer.down?.id === id) {
+    fsend({ t: "cancel", id });
+    const d = xfer.down;
+    xfer.down = null;
+    d.chain.then(() => d.handle && invoke("dl_abort", { handle: d.handle })).catch(() => {});
+    pumpDownloads();
+  }
+  rowState(id, t("files.cancelled"), true);
+}
+
+// ---- to the remote computer ----
+function queueUploads(files) {
+  for (const file of files) {
+    const id = xfer.nextId++;
+    addRow(id, file.name, file.size, "up");
+    xfer.upQueue.push({ id, file, cancelled: false });
+  }
+  pumpUploads();
+}
+function pumpUploads() {
+  if (xfer.up || !xfer.upQueue.length || !fdc || fdc.readyState !== "open") return;
+  xfer.up = xfer.upQueue.shift();
+  fsend({ t: "put", id: xfer.up.id, name: xfer.up.file.name, size: xfer.up.file.size });
+}
+async function sendUpload(u) {
+  const PIECE = 16 * 1024;
+  const READ = 256 * 1024;
+  let off = 0;
+  while (off < u.file.size) {
+    const buf = new Uint8Array(await u.file.slice(off, off + READ).arrayBuffer());
+    for (let i = 0; i < buf.length; i += PIECE) {
+      while (fdc && fdc.bufferedAmount > 1024 * 1024) {
+        await new Promise((r) => fdc.addEventListener("bufferedamountlow", r, { once: true }));
+      }
+      if (u.cancelled || !fdc || fdc.readyState !== "open") return;
+      fdc.send(buf.subarray(i, i + PIECE));
+    }
+    off += buf.length;
+    rowProgress(u.id, off);
+  }
+  fsend({ t: "put_end", id: u.id });
+}
+
+// ---- from the remote computer ----
+function queueDownload(path, name, size) {
+  const id = xfer.nextId++;
+  addRow(id, name, size, "down");
+  xfer.downQueue.push({ id, path, got: 0, handle: null, chain: Promise.resolve() });
+  pumpDownloads();
+}
+function pumpDownloads() {
+  if (xfer.down || !xfer.downQueue.length || !fdc || fdc.readyState !== "open") return;
+  xfer.down = xfer.downQueue.shift();
+  fsend({ t: "get", id: xfer.down.id, path: xfer.down.path });
+}
+function onFileChunk(buf) {
+  const d = xfer.down;
+  if (!d) return;
+  d.got += buf.byteLength;
+  rowProgress(d.id, d.got);
+  d.chain = d.chain.then(() => invoke("dl_chunk", new Uint8Array(buf), { headers: { "x-dl": String(d.handle) } }));
+}
+
+function onFileMsg(msg) {
+  if (msg.t === "put_ready" && xfer.up?.id === msg.id) {
+    rowProgress(msg.id, 0);
+    sendUpload(xfer.up).catch(() => {});
+  } else if (msg.t === "put_ok" || msg.t === "put_err") {
+    if (msg.t === "put_ok") rowState(msg.id, t("files.sent", { name: msg.name }));
+    else if (msg.code !== "cancelled") rowState(msg.id, t("files.failed"), true);
+    if (xfer.up?.id === msg.id) xfer.up = null;
+    pumpUploads();
+  } else if (msg.t === "get_start" && xfer.down?.id === msg.id) {
+    const d = xfer.down;
+    $(`x${d.id}`).dataset.size = msg.size;
+    d.chain = invoke("dl_begin", { name: msg.name }).then((h) => (d.handle = h));
+    rowProgress(d.id, 0);
+  } else if (msg.t === "get_end" && xfer.down?.id === msg.id) {
+    const d = xfer.down;
+    xfer.down = null;
+    d.chain
+      .then(() => invoke("dl_end", { handle: d.handle }))
+      .then((path) => rowState(d.id, t("files.saved"), false, { label: t("files.show"), run: () => invoke("reveal_file", { path }) }))
+      .catch(() => rowState(d.id, t("files.failed"), true));
+    pumpDownloads();
+  } else if (msg.t === "get_err") {
+    if (msg.code !== "cancelled") rowState(msg.id, t("files.failed"), true);
+    if (xfer.down?.id === msg.id) {
+      const d = xfer.down;
+      xfer.down = null;
+      d.chain.then(() => d.handle && invoke("dl_abort", { handle: d.handle })).catch(() => {});
+    }
+    pumpDownloads();
+  } else if (msg.t === "ls") {
+    if (msg.path !== xfer.path || !xfer.loading) xfer.entries = [];
+    xfer.loading = msg.more;
+    xfer.path = msg.path;
+    xfer.parent = msg.parent;
+    xfer.sep = msg.sep || "/";
+    if (msg.roots) xfer.roots = msg.roots;
+    xfer.entries.push(...msg.entries);
+    if (!msg.more) drawFs();
+  } else if (msg.t === "ls_err") {
+    $("fs-list").innerHTML = "";
+    const p = document.createElement("div");
+    p.className = "fs-empty";
+    p.textContent = t(msg.code === "denied" ? "files.denied" : "files.not_found");
+    $("fs-list").append(p);
+  }
+}
+
+function fsList(path) {
+  xfer.loading = false;
+  fsend({ t: "ls", path: path || "" });
+}
+function drawFs() {
+  const roots = $("fs-roots");
+  roots.innerHTML = "";
+  for (const r of xfer.roots) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = r.k === "drive" ? r.n : t(`files.root_${r.k}`);
+    b.title = r.p;
+    b.onclick = () => fsList(r.p);
+    roots.append(b);
+  }
+  $("fs-path").textContent = xfer.path;
+  $("fs-path").title = xfer.path;
+  $("fs-up").disabled = !xfer.parent;
+  const list = $("fs-list");
+  list.innerHTML = "";
+  if (!xfer.entries.length) {
+    const p = document.createElement("div");
+    p.className = "fs-empty";
+    p.textContent = t("files.empty");
+    list.append(p);
+  }
+  const join = (name) => (xfer.path.endsWith(xfer.sep) ? xfer.path : xfer.path + xfer.sep) + name;
+  for (const e of xfer.entries) {
+    const row = document.createElement("div");
+    row.className = "fs-row";
+    row.tabIndex = 0;
+    row.innerHTML = e.d ? ICON_DIR : ICON_FILE;
+    const n = document.createElement("span");
+    n.className = "n";
+    n.textContent = e.n;
+    row.append(n);
+    if (!e.d) {
+      const sz = document.createElement("small");
+      sz.textContent = fmtSize(e.s);
+      row.append(sz);
+      row.title = t("files.download_help");
+    }
+    const open = () => (e.d ? fsList(join(e.n)) : queueDownload(join(e.n), e.n, e.s));
+    row.onclick = open;
+    row.onkeydown = (ev) => ev.key === "Enter" && open();
+    list.append(row);
+  }
+}
+
+function filesShow(show) {
+  $("files").hidden = !show;
+  if (show) {
+    releaseAll();
+    $("chat").hidden = true;
+    if (!xfer.roots.length) fsList(xfer.path);
+  } else {
+    video.focus();
+  }
+}
+$("files-open").onclick = () => filesShow($("files").hidden);
+$("files-close").onclick = () => filesShow(false);
+$("files-pick").onclick = () => $("files-input").click();
+$("files-input").onchange = (e) => {
+  queueUploads([...e.target.files]);
+  e.target.value = "";
+};
+$("fs-up").onclick = () => xfer.parent && fsList(xfer.parent);
+// Drop files anywhere on the remote screen to send them.
+let dragDepth = 0;
+$("stage").addEventListener("dragenter", (e) => {
+  if (!fdc || !e.dataTransfer?.types.includes("Files")) return;
+  e.preventDefault();
+  dragDepth++;
+  $("drop-hint").hidden = false;
+});
+$("stage").addEventListener("dragover", (e) => fdc && e.preventDefault());
+$("stage").addEventListener("dragleave", () => {
+  if (--dragDepth <= 0) {
+    dragDepth = 0;
+    $("drop-hint").hidden = true;
+  }
+});
+$("stage").addEventListener("drop", (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  $("drop-hint").hidden = true;
+  const files = [...(e.dataTransfer?.files || [])].filter((f) => f.size > 0 || f.type);
+  if (!files.length || !fdc) return;
+  filesShow(true);
+  queueUploads(files);
+});
 
 // ---- quality ----
 const QUALITY_KEY = "rf-quality";

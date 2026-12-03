@@ -244,6 +244,14 @@ async fn session_inner(
         warn!("webrtc: {e}");
         "webrtc_error".to_string()
     })?;
+    // File transfer runs on its own channel, opened by the viewer.
+    let files_shared = shared.clone();
+    pc.on_data_channel(Box::new(move |d| {
+        if d.label() == crate::files::LABEL {
+            tokio::spawn(crate::files::serve(d, files_shared.clone(), session));
+        }
+        Box::pin(async {})
+    }));
     let (state_tx, mut state_rx) = mpsc::channel::<RTCPeerConnectionState>(8);
     pc.on_peer_connection_state_change(Box::new(move |s| {
         let _ = state_tx.try_send(s);
@@ -408,7 +416,7 @@ async fn session_inner(
                         ControlMsg::Hello => {
                             let _ = dc.send_text(monitors_msg(active)).await;
                             // What this host understands beyond the basics (older hosts send nothing).
-                            let caps = serde_json::json!({ "t": "caps", "chat": true, "clip": true, "text": true });
+                            let caps = serde_json::json!({ "t": "caps", "chat": true, "clip": true, "text": true, "files": true });
                             let _ = dc.send_text(caps.to_string()).await;
                             if !crate::permissions::check().accessibility {
                                 let _ = dc.send_text(serde_json::json!({ "t": "error", "code": "input_permission" }).to_string()).await;

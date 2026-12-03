@@ -56,6 +56,13 @@ pub enum CoreEvent {
         session: u64,
         text: String,
     },
+    /// Host side: the viewer sent a file, now in `path`.
+    HostFileReceived {
+        #[serde(serialize_with = "as_str")]
+        session: u64,
+        name: String,
+        path: String,
+    },
     /// Answer to [`Engine::presence`]: the asked devices that are online.
     Presence { online: Vec<u32> },
 }
