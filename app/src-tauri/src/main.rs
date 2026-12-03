@@ -477,15 +477,43 @@ fn set_privacy(app: &AppHandle, on: bool) {
 fn open_viewer(app: &AppHandle, session: &str, title: &str) {
     let label = format!("viewer-{session}");
     let url = WebviewUrl::App(format!("viewer.html?session={session}").into());
-    if let Err(e) = WebviewWindowBuilder::new(app, &label, url)
+    // macOS: a second session opens as a tab of the viewer window already
+    // open (the tab can be dragged out to its own window).
+    #[cfg(target_os = "macos")]
+    let other = app
+        .webview_windows()
+        .into_iter()
+        .filter(|(l, _)| l.starts_with("viewer-") && *l != label)
+        .map(|(_, w)| w)
+        .find(|w| w.is_visible().unwrap_or(false));
+    let builder = WebviewWindowBuilder::new(app, &label, url)
         .title(title)
         .inner_size(1280.0, 800.0)
         // Files dropped on the window go to the page (file transfer), not to Tauri.
         .disable_drag_drop_handler()
-        .min_inner_size(640.0, 400.0)
-        .build()
-    {
-        tracing::warn!("cannot open viewer window: {e}");
+        .min_inner_size(640.0, 400.0);
+    #[cfg(target_os = "macos")]
+    let builder = builder.tabbing_identifier("remoteferry-viewer").visible(other.is_none());
+    match builder.build() {
+        Ok(_w) => {
+            #[cfg(target_os = "macos")]
+            if let Some(other) = other {
+                let w = _w.clone();
+                let _ = app.run_on_main_thread(move || {
+                    if let (Ok(host), Ok(tab)) = (other.ns_window(), w.ns_window()) {
+                        let (host, tab) = (host as *mut objc2::runtime::AnyObject, tab as *mut objc2::runtime::AnyObject);
+                        // SAFETY: both are live NSWindows owned by Tauri, on the main thread.
+                        unsafe {
+                            // NSWindowAbove = 1
+                            let _: () = objc2::msg_send![&*host, addTabbedWindow: &*tab, ordered: 1isize];
+                        }
+                    }
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                });
+            }
+        }
+        Err(e) => tracing::warn!("cannot open viewer window: {e}"),
     }
 }
 
@@ -630,17 +658,18 @@ fn main() {
                 show_main(app.handle());
             }
 
-            // Development aid: RF_TEST_CONNECT="123456789:password" connects on start.
+            // Development aid: RF_TEST_CONNECT="123456789:password[,…]" connects on start.
             #[cfg(debug_assertions)]
             if let Ok(spec) = std::env::var("RF_TEST_CONNECT") {
-                if let Some((id, pw)) = spec.split_once(':') {
-                    let handle = app.handle().clone();
-                    let (id, pw) = (id.to_string(), pw.to_string());
-                    tauri::async_runtime::spawn(async move {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    for one in spec.split(',') {
                         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-                        let _ = connect(handle.state::<AppState>(), id, pw);
-                    });
-                }
+                        if let Some((id, pw)) = one.split_once(':') {
+                            let _ = connect(handle.state::<AppState>(), id.into(), pw.into());
+                        }
+                    }
+                });
             }
             Ok(())
         })
