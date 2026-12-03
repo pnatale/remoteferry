@@ -42,18 +42,28 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: npm ci || npm install
         working-directory: app
-      - uses: tauri-apps/tauri-action@v0
+      # Optional settings: exported only when they are set, because an empty
+      # APPLE_CERTIFICATE makes the bundler try (and fail) to sign the app.
+      - name: Optional server and code-signing settings
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Rendezvous server baked into the app (repository variable).
           RF_DEFAULT_SERVER: ${{ vars.RF_DEFAULT_SERVER }}
-          # Optional code signing. Without these the builds are unsigned.
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for v in RF_DEFAULT_SERVER APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [ -n "${!v}" ]; then
+              { echo "$v<<__RF_EOF__"; echo "${!v}"; echo "__RF_EOF__"; } >> "$GITHUB_ENV"
+            fi
+          done
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: app
           tagName: ${{ github.ref_name }}

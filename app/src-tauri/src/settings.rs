@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 /// Rendezvous server used when none is configured. Override at build time with
 /// `RF_DEFAULT_SERVER=wss://your-server/ws`.
 pub const DEFAULT_SERVER: &str = match option_env!("RF_DEFAULT_SERVER") {
-    Some(s) => s,
-    None => "wss://connect.remoteferry.com/ws",
+    // An empty value (an unset CI variable) means "use the default".
+    Some(s) if !s.is_empty() => s,
+    _ => "wss://connect.remoteferry.com/ws",
 };
 
 #[derive(Serialize, Deserialize, Default)]
