@@ -101,6 +101,11 @@ enum Prefs {
         get { d.string(forKey: "server") ?? "" }
         set { d.set(newValue, forKey: "server") }
     }
+    /// Clipboard sync with the remote computer (on unless turned off, like the desktop viewer).
+    static var clipSync: Bool {
+        get { d.object(forKey: "clipSync") as? Bool ?? true }
+        set { d.set(newValue, forKey: "clipSync") }
+    }
     static var pictureInPicture: Bool {
         get { d.object(forKey: "pip") as? Bool ?? true }
         set { d.set(newValue, forKey: "pip") }

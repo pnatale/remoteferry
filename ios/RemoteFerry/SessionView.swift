@@ -37,8 +37,23 @@ struct SessionView: View {
                         .background(Color(hex: 0xFFE2B8), in: RoundedRectangle(cornerRadius: 10))
                         .onTapGesture { session.warning = nil }
                 }
+                if let toast = session.toast {
+                    Text(toast)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.barText)
+                        .lineLimit(2)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Theme.bar, in: RoundedRectangle(cornerRadius: 10))
+                        .padding(.horizontal, 16)
+                        .transition(.opacity)
+                        .onTapGesture {
+                            if session.unread > 0 { session.chatOpen = true }
+                            session.toast = nil
+                        }
+                }
             }
             .padding(.top, 6)
+            .animation(.easeOut(duration: 0.2), value: session.toast)
 
             if specialKeys && !keyboard {
                 VStack {
@@ -51,6 +66,7 @@ struct SessionView: View {
         .background(Color.black)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
+        .sheet(isPresented: $session.chatOpen) { ChatView(session: session) }
         .confirmationDialog("Chiudere la sessione con \(session.name)?", isPresented: $confirmClose, titleVisibility: .visible) {
             Button("Chiudi la sessione", role: .destructive) { model.endSession() }
             Button("Annulla", role: .cancel) {}
@@ -76,6 +92,7 @@ struct SessionView: View {
         ViewThatFits(in: .horizontal) {
             toolbarRow(full: true)
             toolbarRow(full: false)
+            ScrollView(.horizontal, showsIndicators: false) { toolbarRow(full: false) }
         }
     }
 
@@ -101,10 +118,22 @@ struct SessionView: View {
                 Toggle("Riempi lo schermo", isOn: $session.fill)
                 Button("Ripristina lo zoom", systemImage: "arrow.down.right.and.arrow.up.left") { zoomReset += 1 }
                 Button("Aggiorna l'immagine", systemImage: "arrow.clockwise") { session.refresh() }
+                if session.clipAvailable {
+                    Section("Appunti") {
+                        Toggle("Appunti condivisi", isOn: $session.clipSync)
+                        Button("Invia i miei appunti", systemImage: "doc.on.clipboard") { session.sendClipboard() }
+                    }
+                }
             } label: {
                 barIcon("viewfinder")
             }
-            .accessibilityLabel("Vista: puntatore e bordi")
+            .accessibilityLabel("Vista: puntatore, bordi e appunti")
+            if session.chatAvailable {
+                Button { session.chatOpen = true } label: {
+                    barIcon("bubble.left.and.bubble.right", badge: session.unread > 0 ? "\(min(session.unread, 9))" : nil)
+                }
+                .accessibilityLabel(session.unread > 0 ? "Chat, \(session.unread) messaggi non letti" : "Chat")
+            }
 
             Rectangle().fill(.white.opacity(0.18)).frame(width: 1, height: 28).padding(.horizontal, 4)
 

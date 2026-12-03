@@ -27,6 +27,23 @@ final class RemoteSession: ObservableObject, Identifiable {
     /// Ctrl / Alt / Cmd / Shift latched from the special keys row.
     @Published var latched: Set<String> = []
 
+    /// Chat with the person at the remote computer (hosts from 0.1.6).
+    @Published var chatAvailable = false
+    @Published var chat: [ChatLine] = []
+    @Published var chatOpen = false { didSet { if chatOpen { unread = 0 } } }
+    @Published var unread = 0
+    /// Clipboard sync (hosts from 0.1.7 announce it with `caps.clip`).
+    @Published var clipAvailable = false
+    @Published var clipSync = Prefs.clipSync {
+        didSet {
+            Prefs.clipSync = clipSync
+            if clipAvailable { send(["t": "clipsync", "on": clipSync]) }
+        }
+    }
+    /// A short note over the session ("Testo copiato dal computer remoto").
+    @Published var toast: String?
+    private var toastTask: Task<Void, Never>?
+
     /// The host types whole strings (`tx`), announced in its `caps`.
     private var textSupported = false
     private var pressedKeys: Set<String> = []
@@ -79,6 +96,22 @@ final class RemoteSession: ObservableObject, Identifiable {
         case "caps":
             let caps = msg["caps"] as? [String: Any] ?? msg
             textSupported = (caps["text"] as? Bool) == true
+            chatAvailable = (caps["chat"] as? Bool) == true
+            clipAvailable = (caps["clip"] as? Bool) == true
+            if clipAvailable && clipSync { send(["t": "clipsync", "on": true]) }
+        case "chat":
+            let text = (msg["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { break }
+            chatAvailable = true
+            chat.append(ChatLine(text: text, mine: false))
+            if !chatOpen {
+                unread += 1
+                show("\(name): \(text)")
+            }
+        case "clip":
+            guard clipSync, let text = msg["text"] as? String, !text.isEmpty else { break }
+            UIPasteboard.general.string = text
+            show("Testo copiato dal computer remoto")
         case "error":
             switch msg["code"] as? String {
             case "screen_permission": warning = "Sul computer remoto manca il permesso di registrazione dello schermo."
@@ -88,6 +121,41 @@ final class RemoteSession: ObservableObject, Identifiable {
             }
         default:
             break
+        }
+    }
+
+    // MARK: - Chat and clipboard
+
+    func sendChat(_ raw: String) {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        let capped = String(text.prefix(2000))
+        send(["t": "chat", "text": capped])
+        chat.append(ChatLine(text: capped, mine: true))
+    }
+
+    /// Puts this device's copied text on the remote computer's clipboard.
+    /// Reading the pasteboard here is the user's own tap, so iOS allows it.
+    func sendClipboard() {
+        guard let text = UIPasteboard.general.string, !text.isEmpty else {
+            show("Negli appunti non c'è testo da inviare")
+            return
+        }
+        guard text.utf8.count <= 48 * 1024 else {
+            show("Il testo negli appunti è troppo lungo (max 48 KB)")
+            return
+        }
+        send(["t": "clip", "text": text])
+        show(hostOS == "macos" ? "Appunti inviati: incolla con Cmd+V" : "Appunti inviati: incolla con Ctrl+V")
+    }
+
+    func show(_ text: String) {
+        toast = text
+        toastTask?.cancel()
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            self?.toast = nil
         }
     }
 
@@ -259,4 +327,12 @@ enum KeyMap {
         0xE0: "ControlLeft", 0xE1: "ShiftLeft", 0xE2: "AltLeft", 0xE3: "MetaLeft",
         0xE4: "ControlRight", 0xE5: "ShiftRight", 0xE6: "AltRight", 0xE7: "MetaRight",
     ]
+}
+
+/// One chat message in a session.
+struct ChatLine: Identifiable, Equatable {
+    let id = UUID()
+    let text: String
+    let mine: Bool
+    let time = Date()
 }
