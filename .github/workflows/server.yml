@@ -1,0 +1,22 @@
+name: Server binary
+
+# Builds the Linux rendezvous server (x86_64, glibc / Ubuntu 24.04) as an artifact.
+on:
+  push:
+    branches: [main]
+    paths: ["crates/proto/**", "crates/server/**", "Cargo.lock", ".github/workflows/server.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p rf-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rf-server-linux-x86_64
+          path: target/release/rf-server
+          retention-days: 30
