@@ -3,7 +3,7 @@
 
 use crate::{
     engine::{CoreEvent, SessionInput, Shared},
-    host::{open_secure, recv_hs, send_hs, send_secure},
+    wire::{open_secure, recv_hs, send_hs, send_secure},
 };
 use rf_proto::{
     crypto::{b64, random_bytes, unb64, Role, SecureChannel, ViewerPake},

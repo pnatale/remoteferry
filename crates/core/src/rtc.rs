@@ -1,4 +1,5 @@
 //! WebRTC peer connection setup (host side; the viewer uses the browser engine).
+#![cfg_attr(not(feature = "host"), allow(unused_imports))]
 
 use rf_proto::signal::IceConfig;
 use std::{sync::Arc, time::Duration};
@@ -23,6 +24,7 @@ pub fn ice_servers(ice: &IceConfig) -> Vec<RTCIceServer> {
 }
 
 /// The host's tracks: the screen (H.264) and its system audio (Opus).
+#[cfg(feature = "host")]
 pub struct HostPeer {
     pub pc: Arc<RTCPeerConnection>,
     pub video: Arc<TrackLocalStaticSample>,
@@ -30,6 +32,7 @@ pub struct HostPeer {
     pub audio: Arc<TrackLocalStaticSample>,
 }
 
+#[cfg(feature = "host")]
 pub async fn host_peer(ice: &IceConfig) -> webrtc::error::Result<HostPeer> {
     let mut media = MediaEngine::default();
     media.register_default_codecs()?;

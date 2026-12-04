@@ -1,0 +1,4 @@
+module RFMobile {
+    header "rf_mobile.h"
+    export *
+}

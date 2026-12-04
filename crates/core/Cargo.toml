@@ -7,14 +7,14 @@ repository.workspace = true
 description = "RemoteFerry client core: signaling, host sessions, capture, encoding and input"
 
 [dependencies]
-arboard = { version = "3", default-features = false }
+arboard = { version = "3", default-features = false, optional = true }
 bytes = "1.12.2"
-dirs = "6"
-enigo = "0.6"
+dirs = { version = "6", optional = true }
+enigo = { version = "0.6", optional = true }
 futures-util = "0.3.34"
-openh264 = "0.9"
-opus = "0.4"
-openh264-sys2 = "0.9"
+openh264 = { version = "0.9", optional = true }
+opus = { version = "0.4", optional = true }
+openh264-sys2 = { version = "0.9", optional = true }
 rand = "0.8"
 rf-proto = { path = "../proto" }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -23,14 +23,24 @@ tokio = { version = "1.54.1", features = ["full"] }
 tokio-tungstenite = { version = "0.26", features = ["rustls-tls-native-roots"] }
 tracing = "0.1.44"
 webrtc = "0.13"
-xcap = "0.9"
+xcap = { version = "0.9", optional = true }
+
+[features]
+default = ["host"]
+# The host role: screen capture, H.264 encoding, input injection, sound,
+# clipboard sync and file transfer.
+host = ["dep:arboard", "dep:cpal", "dep:dirs", "dep:enigo", "dep:openh264", "dep:openh264-sys2", "dep:opus", "dep:screencapturekit", "dep:xcap"]
 
 [target.'cfg(target_os = "macos")'.dependencies]
-screencapturekit = { version = "12", features = ["macos_13_0"] }
+screencapturekit = { version = "12", features = ["macos_13_0"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
-cpal = "0.18"
+cpal = { version = "0.18", optional = true }
 windows-sys = { version = "0.59", features = ["Win32_UI_Input_KeyboardAndMouse"] }
+
+[[example]]
+name = "host"
+required-features = ["host"]
 
 [dev-dependencies]
 bytes = "1"

@@ -1,9 +1,11 @@
 //! The engine ties everything together: it keeps the device online, routes
 //! relayed messages to sessions, and reports what happens to the UI.
 
-use crate::{host, signaling, viewer};
+#[cfg(feature = "host")]
+use crate::host;
+use crate::{signaling, viewer};
 use rf_proto::{
-    crypto::{DeviceKey, PasswordKind, PasswordVerifier},
+    crypto::{DeviceKey, PasswordVerifier},
     signal::{ClientMsg, ErrorCode, IceConfig, ServerMsg},
 };
 use serde::Serialize;
@@ -117,6 +119,7 @@ pub(crate) struct Shared {
     pub signal: signaling::SignalHandle,
     pub events: mpsc::Sender<CoreEvent>,
     pub passwords: RwLock<Passwords>,
+    #[cfg(feature = "host")]
     pub lockout: Mutex<host::Lockout>,
     pub host_name: String,
     /// Runtime the engine was started on: lets sync callers (UI threads) spawn work.
@@ -182,6 +185,7 @@ impl Engine {
             signal: signal.clone(),
             events: events_tx,
             passwords: RwLock::new(Passwords::new(permanent)),
+            #[cfg(feature = "host")]
             lockout: Mutex::new(host::Lockout::default()),
             host_name,
             rt: tokio::runtime::Handle::current(),
@@ -218,10 +222,14 @@ impl Engine {
             while let Some(msg) = incoming.recv().await {
                 debug!("route {msg:?}");
                 match msg {
+                    #[cfg(feature = "host")]
                     ServerMsg::Incoming { session, from } => {
                         let rx = s.register(session);
                         tokio::spawn(host::run(s.clone(), session, from, rx));
                     }
+                    // A viewer-only build cannot be controlled.
+                    #[cfg(not(feature = "host"))]
+                    ServerMsg::Incoming { session, .. } => s.close(session).await,
                     ServerMsg::SessionOpened { session, target } => {
                         let mut pending = s.pending.lock().unwrap();
                         if let Some(pos) = pending.iter().position(|(t, _)| *t == target) {
@@ -359,6 +367,7 @@ impl Engine {
     }
 }
 
-pub(crate) fn kind_is_unattended(kind: PasswordKind) -> bool {
-    kind == PasswordKind::Permanent
+#[cfg(feature = "host")]
+pub(crate) fn kind_is_unattended(kind: rf_proto::crypto::PasswordKind) -> bool {
+    kind == rf_proto::crypto::PasswordKind::Permanent
 }

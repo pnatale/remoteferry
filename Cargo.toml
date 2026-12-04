@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/proto", "crates/server", "crates/core", "app/src-tauri"]
+members = ["crates/proto", "crates/server", "crates/core", "crates/mobile", "app/src-tauri"]
 
 [workspace.package]
 version = "0.1.7"
@@ -19,3 +19,7 @@ strip = true
 opt-level = 3
 [profile.dev.package.openh264]
 opt-level = 3
+
+# iOS build fix, see third_party/README.md
+[patch.crates-io]
+nix = { path = "third_party/nix-0.26.4" }
