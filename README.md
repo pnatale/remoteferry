@@ -8,14 +8,23 @@ No session limits, no time limits, no accounts. Run your own server in five minu
 
 ---
 
-## Features (v0.1)
+## Features
 
 - **ID + password**: every device gets a permanent 9-digit ID and a one-time password.
 - **See and control** a remote computer: mouse, keyboard (any layout), scroll.
+- **Adaptive quality**: bitrate and frame rate follow the connection, up to 60 fps, with an automatic, speed or smoothness setting and live statistics.
 - **Unattended access**: a permanent password lets you connect when nobody is in front of the computer; the app starts automatically at login.
+- **Reconnects by itself**: if the remote computer restarts or the link drops, the session window connects again when the computer is back.
 - **Multiple monitors**: switch between the remote screens from the toolbar.
+- **Shared clipboard**: copy on one computer, paste on the other, both ways.
+- **File transfer**: drop files on the session window to send them, or browse the remote computer and download from it.
+- **Sound** from the remote computer (Windows, and macOS 13 or later).
+- **Chat** between the person controlling and the person in front of the computer.
+- **Privacy mode**: black out the remote screens while you work.
+- **Address book** with recent devices and their online status.
+- **Tabs** on macOS: further sessions open as tabs of the session window.
 - **English and Italian**, chosen on first start (more languages welcome).
-- **Self-hosted**: one `docker compose up` gives you the rendezvous server, the TURN relay and TLS.
+- **Self-hosted**: one `docker compose up` gives you the rendezvous server, the TURN relay, TLS and an admin dashboard.
 
 ## Security
 
@@ -80,18 +89,22 @@ cargo test                          # tests
 ```
 crates/proto   Protocol messages and cryptography (shared)
 crates/server  Rendezvous server: ID registry, relay of the encrypted handshake, TURN credentials
-crates/core    Client engine: signaling, host sessions (capture, H.264, WebRTC, input), viewer handshake
+crates/core    Client engine: signaling, host sessions (capture, H.264, audio, WebRTC, input, clipboard, files), viewer handshake
 app/           Desktop app (Tauri): UI, settings, viewer window (the browser engine decodes the video)
 deploy/        Docker Compose for the server stack
 website/       Landing page
 ```
 
-The host captures the screen (ScreenCaptureKit on macOS, DXGI on Windows), encodes it with OpenH264 and sends it over WebRTC. The viewer window plays the stream with the system web engine and sends input back over a WebRTC data channel.
+The host captures the screen (ScreenCaptureKit on macOS, DXGI on Windows), encodes it with OpenH264 and sends it over WebRTC, together with the system sound (Opus). The viewer window plays the stream with the system web engine and sends input back over a WebRTC data channel.
 
-## Known limitations (v0.1)
+## Known limitations
 
+- No Linux client yet. An iOS viewer is in progress.
 - Windows: the lock screen, the login screen and UAC prompts cannot be controlled yet (this needs a Windows service, planned).
-- No clipboard sync, file transfer or chat yet.
+- Windows: the installers are not code-signed yet, so SmartScreen asks for confirmation (choose **More info** → **Run anyway**). The macOS builds are signed and notarized.
+- Privacy mode hides the screen but does not block the local mouse and keyboard.
+- Session tabs are macOS only; on Windows each session has its own window.
+- The security design has not had an external audit yet. Reviews are welcome, see [SECURITY.md](SECURITY.md).
 - Elevated (administrator) windows on Windows only accept input if RemoteFerry also runs elevated.
 - OpenH264 is compiled from source; see the [OpenH264 license notes](https://www.openh264.org/BINARY_LICENSE.txt) about H.264 patents. Hardware encoders are planned.
 
