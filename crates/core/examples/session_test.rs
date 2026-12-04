@@ -1,5 +1,8 @@
 //! End-to-end session check, with a Rust stand-in for the viewer's browser:
 //! `cargo run -p rf-core --example session_test -- wss://connect.remoteferry.com/ws`
+//! (against a local server: `RF_LISTEN=127.0.0.1:21119 cargo run -p rf-server`,
+//! then `RF_TEST_PATTERN=1 RF_TEST_TONE=1 cargo run -p rf-core --example
+//! session_test -- ws://127.0.0.1:21119/ws`)
 //!
 //! Runs a host and a viewer in this process, connects them, then checks the
 //! host's capabilities, a folder listing, and a file sent each way.
@@ -79,12 +82,36 @@ async fn main() {
     media.register_default_codecs().unwrap();
     let api = APIBuilder::new().with_media_engine(media).build();
     let pc = Arc::new(api.new_peer_connection(RTCConfiguration::default()).await.unwrap());
-    // Count audio packets that arrive.
+    // Count audio packets, video packets and keyframes that arrive.
     let audio_packets = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let ap = audio_packets.clone();
+    let video_packets = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let keyframes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (vp, kfs) = (video_packets.clone(), keyframes.clone());
     pc.on_track(Box::new(move |track, _, _| {
         let ap = ap.clone();
-        if track.kind() == webrtc::rtp_transceiver::rtp_codec::RTPCodecType::Audio {
+        let (vp, kfs) = (vp.clone(), kfs.clone());
+        if track.kind() == webrtc::rtp_transceiver::rtp_codec::RTPCodecType::Video {
+            tokio::spawn(async move {
+                while let Ok((pkt, _)) = track.read_rtp().await {
+                    let p = &pkt.payload;
+                    if p.is_empty() {
+                        continue;
+                    }
+                    vp.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    // An SPS alone, an SPS first in a STAP-A, or the start
+                    // of an IDR slice in FU-A packets.
+                    let sps = match p[0] & 0x1f {
+                        7 => true,
+                        24 => p.len() > 3 && p[3] & 0x1f == 7,
+                        _ => false,
+                    };
+                    if sps {
+                        kfs.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    }
+                }
+            });
+        } else if track.kind() == webrtc::rtp_transceiver::rtp_codec::RTPCodecType::Audio {
             tokio::spawn(async move {
                 while let Ok((pkt, _)) = track.read_rtp().await {
                     if !pkt.payload.is_empty() {
@@ -221,6 +248,15 @@ async fn main() {
         let after = audio_packets.load(std::sync::atomic::Ordering::Relaxed);
         check("audio stops when turned off", after - before < 5);
     }
+
+    // ---- video (RF_TEST_PATTERN=1 streams a moving test image) ----
+    let n = video_packets.load(std::sync::atomic::Ordering::Relaxed);
+    check(&format!("video: {n} H.264 packets"), n > 50);
+    check("video started with a keyframe", keyframes.load(std::sync::atomic::Ordering::Relaxed) > 0);
+    let before = keyframes.load(std::sync::atomic::Ordering::Relaxed);
+    ctl.send_text(r#"{"t":"kf"}"#).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    check("keyframe on request", keyframes.load(std::sync::atomic::Ordering::Relaxed) > before);
 
     viewer.close(session).await;
     println!("all checks passed");

@@ -95,7 +95,7 @@ deploy/        Docker Compose for the server stack
 website/       Landing page
 ```
 
-The host captures the screen (ScreenCaptureKit on macOS, DXGI on Windows), encodes it with OpenH264 and sends it over WebRTC, together with the system sound (Opus). The viewer window plays the stream with the system web engine and sends input back over a WebRTC data channel.
+The host captures the screen (ScreenCaptureKit on macOS, DXGI on Windows), encodes it with the hardware H.264 encoder (VideoToolbox on macOS, the GPU's Media Foundation encoder on Windows: NVENC, Quick Sync or AMF), or with OpenH264 where there is none (Linux, or `RF_ENCODER=software`), and sends it over WebRTC, together with the system sound (Opus). The viewer window plays the stream with the system web engine and sends input back over a WebRTC data channel.
 
 ## Known limitations
 
@@ -106,7 +106,7 @@ The host captures the screen (ScreenCaptureKit on macOS, DXGI on Windows), encod
 - Session tabs are macOS only; on Windows each session has its own window.
 - The security design has not had an external audit yet. Reviews are welcome, see [SECURITY.md](SECURITY.md).
 - Elevated (administrator) windows on Windows only accept input if RemoteFerry also runs elevated.
-- OpenH264 is compiled from source; see the [OpenH264 license notes](https://www.openh264.org/BINARY_LICENSE.txt) about H.264 patents. Hardware encoders are planned.
+- OpenH264 is compiled from source; see the [OpenH264 license notes](https://www.openh264.org/BINARY_LICENSE.txt) about H.264 patents. A hardware encoder that fails mid-session is replaced by OpenH264 without ending the session.
 
 ## Contributing
 

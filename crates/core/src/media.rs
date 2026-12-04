@@ -1,15 +1,10 @@
 //! Screen capture -> H.264 -> WebRTC video track.
 
-use crate::monitors::{self, MonitorInfo};
+use crate::{
+    encoder::{self, Choice, Image, VideoEncoder},
+    monitors::{self, MonitorInfo},
+};
 use bytes::Bytes;
-use openh264::{
-    encoder::{BitRate, Encoder, EncoderConfig, FrameRate, Profile, RateControlMode, UsageType},
-    formats::{RgbaSliceU8, YUVBuffer},
-    OpenH264API,
-};
-use openh264_sys2::{
-    SBitrateInfo, ENCODER_OPTION_BITRATE, ENCODER_OPTION_FRAME_RATE, ENCODER_OPTION_MAX_BITRATE, SPATIAL_LAYER_ALL,
-};
 use std::{
     sync::{
         atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
@@ -41,7 +36,8 @@ pub struct Quality {
     pub bitrate: AtomicU32,
     /// Target frame rate.
     pub fps: AtomicU32,
-    /// Average time to prepare and encode one frame (µs).
+    /// Average CPU time to prepare and encode one frame (µs): see
+    /// [`FrameTimer`].
     pub encode_us: AtomicU32,
     /// Pixels in the frames being sent.
     pub pixels: AtomicU32,
@@ -72,6 +68,44 @@ impl Quality {
         let avg = if old == 0 { us } else { old - old / 8 + us / 8 };
         self.encode_us.store(avg, Ordering::Relaxed);
     }
+}
+
+/// Measures the cost of one frame for the rate controller's CPU cap.
+///
+/// Where the OS has a precise per-thread CPU clock (macOS, Linux) this is the
+/// capture thread's CPU time, so a hardware encoder's wait for the GPU does
+/// not count as CPU. Elsewhere (Windows, whose thread times tick in 15.6 ms
+/// steps) it is wall time, which includes that wait.
+struct FrameTimer {
+    wall: Instant,
+    #[cfg(unix)]
+    cpu: Option<Duration>,
+}
+
+impl FrameTimer {
+    fn start() -> Self {
+        Self {
+            wall: Instant::now(),
+            #[cfg(unix)]
+            cpu: thread_cpu(),
+        }
+    }
+
+    fn elapsed(&self) -> Duration {
+        #[cfg(unix)]
+        if let (Some(a), Some(b)) = (self.cpu, thread_cpu()) {
+            return b.saturating_sub(a);
+        }
+        self.wall.elapsed()
+    }
+}
+
+#[cfg(unix)]
+fn thread_cpu() -> Option<Duration> {
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: clock_gettime fills `ts`.
+    let ok = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut ts) } == 0;
+    ok.then(|| Duration::new(ts.tv_sec as u64, ts.tv_nsec as u32))
 }
 
 pub struct Pipeline {
@@ -114,19 +148,18 @@ impl Drop for Pipeline {
     }
 }
 
-struct Prepared {
-    width: u32,
-    height: u32,
-    yuv: YUVBuffer,
-}
-
 /// Downscale (box filter, integer factor) and crop to even dimensions.
-fn prepare(width: u32, height: u32, rgba: &[u8]) -> Option<Prepared> {
+/// Without downscaling the capture buffer is reused, not copied.
+fn prepare(width: u32, height: u32, mut rgba: Vec<u8>) -> Option<Image> {
     if width < 2 || height < 2 || rgba.len() < (width * height * 4) as usize {
         return None;
     }
     let factor = width.div_ceil(MAX_WIDTH).max(1);
     let (ow, oh) = ((width / factor) & !1, (height / factor) & !1);
+    if factor == 1 && ow == width {
+        rgba.truncate((ow * oh * 4) as usize);
+        return Some(Image { width: ow, height: oh, rgba });
+    }
     let mut out = vec![0u8; (ow * oh * 4) as usize];
     if factor == 1 {
         for y in 0..oh as usize {
@@ -156,42 +189,59 @@ fn prepare(width: u32, height: u32, rgba: &[u8]) -> Option<Prepared> {
             }
         }
     }
-    let yuv = YUVBuffer::from_rgb_source(RgbaSliceU8::new(&out, (ow as usize, oh as usize)));
-    Some(Prepared { width: ow, height: oh, yuv })
+    Some(Image { width: ow, height: oh, rgba: out })
 }
 
-fn make_encoder(bps: u32, fps: u32) -> Result<Encoder, String> {
-    // Bitrate mode without frame skipping: a big frame (a keyframe, a scroll
-    // through a page) costs picture quality for a moment, not frames. With
-    // skipping on, openh264 dropped up to 57 of the next 60 frames after
-    // each big one to pay it back (2-3 fps while scrolling). The overshoot
-    // is small and the rate controller in rate.rs handles a full link.
-    let config = EncoderConfig::new()
-        .bitrate(BitRate::from_bps(bps))
-        .max_frame_rate(FrameRate::from_hz(fps as f32))
-        .rate_control_mode(RateControlMode::Bitrate)
-        .usage_type(UsageType::ScreenContentRealTime)
-        .profile(Profile::Baseline)
-        .skip_frames(false);
-    Encoder::with_api_config(OpenH264API::from_source(), config).map_err(|e| e.to_string())
+/// The encoder of a capture session, with the size and rate it was set to.
+struct Active {
+    enc: Box<dyn VideoEncoder>,
+    width: u32,
+    height: u32,
+    bps: u32,
+    fps: u32,
 }
 
-/// Change bitrate and frame rate without restarting the encoder (a restart
-/// would cost a keyframe).
-fn apply_rate(enc: &mut Encoder, bps: u32, fps: u32) {
-    let bps = bps.min(i32::MAX as u32 / 2) as i32;
-    let mut fr = fps as f32;
-    let mut target = SBitrateInfo { iLayer: SPATIAL_LAYER_ALL, iBitrate: bps };
-    let mut max = SBitrateInfo { iLayer: SPATIAL_LAYER_ALL, iBitrate: bps + bps / 4 };
-    // SAFETY: documented openh264 options with the matching argument types;
-    // the pointers are valid for the duration of each call.
-    unsafe {
-        let api = enc.raw_api();
-        api.set_option(ENCODER_OPTION_FRAME_RATE, (&mut fr as *mut f32).cast());
-        // The target must stay under the maximum: set the maximum around it.
-        api.set_option(ENCODER_OPTION_MAX_BITRATE, (&mut max as *mut SBitrateInfo).cast());
-        api.set_option(ENCODER_OPTION_BITRATE, (&mut target as *mut SBitrateInfo).cast());
-        api.set_option(ENCODER_OPTION_MAX_BITRATE, (&mut max as *mut SBitrateInfo).cast());
+/// Opens encoders for one session and replaces a hardware encoder that
+/// fails with OpenH264, without ending the session.
+struct Encoders {
+    choice: Choice,
+    active: Option<Active>,
+}
+
+impl Encoders {
+    fn new() -> Self {
+        Self { choice: Choice::from_env(), active: None }
+    }
+
+    /// Encode `frame` at the given targets; Ok(empty) when nothing came out.
+    fn encode(&mut self, frame: &Image, bps: u32, fps: u32, keyframe: bool) -> Result<Vec<u8>, String> {
+        loop {
+            let a = match &mut self.active {
+                Some(a) if a.width == frame.width && a.height == frame.height => a,
+                slot => slot.insert(Active {
+                    enc: encoder::open(frame.width, frame.height, bps, fps, self.choice)?,
+                    width: frame.width,
+                    height: frame.height,
+                    bps,
+                    fps,
+                }),
+            };
+            if a.bps != bps || a.fps != fps {
+                a.enc.set_rate(bps, fps);
+                (a.bps, a.fps) = (bps, fps);
+            }
+            match a.enc.encode(frame, keyframe) {
+                Ok(data) => return Ok(data),
+                Err(e) if a.enc.hardware() && self.choice == Choice::Auto => {
+                    // A fresh encoder starts with a keyframe, so the viewer
+                    // picks up the new stream at once.
+                    warn!("{} failed ({e}); switching to OpenH264 for this session", a.enc.name());
+                    self.choice = Choice::Software;
+                    self.active = None;
+                }
+                Err(e) => return Err(e),
+            }
+        }
     }
 }
 
@@ -223,9 +273,8 @@ fn run(
     recorder.start().map_err(|e| e.to_string())?;
     info!("capturing monitor '{}' {}x{}", monitor.name, monitor.width, monitor.height);
 
-    // (encoder, width, height, applied bitrate, applied fps)
-    let mut encoder: Option<(Encoder, u32, u32, u32, u32)> = None;
-    let mut last: Option<Prepared> = None;
+    let mut encoders = Encoders::new();
+    let mut last: Option<Image> = None;
     let mut pending = None;
     let mut last_sent = Instant::now() - IDLE_REFRESH;
 
@@ -257,29 +306,18 @@ fn run(
             continue;
         }
 
-        let started = Instant::now();
+        let started = FrameTimer::start();
         if let Some(f) = pending.take() {
-            if let Some(p) = prepare(f.width, f.height, &f.raw) {
+            if let Some(p) = prepare(f.width, f.height, f.raw) {
                 last = Some(p);
             }
         }
         let Some(frame) = last.as_ref() else { continue };
 
         let bps = quality.bitrate.load(Ordering::Relaxed).max(100_000);
-        let size_changed = !matches!(&encoder, Some((_, w, h, _, _)) if *w == frame.width && *h == frame.height);
-        if size_changed {
-            encoder = Some((make_encoder(bps, fps)?, frame.width, frame.height, bps, fps));
-        }
-        let (enc, _, _, applied_bps, applied_fps) = encoder.as_mut().unwrap();
-        if *applied_bps != bps || *applied_fps != fps {
-            apply_rate(enc, bps, fps);
-            (*applied_bps, *applied_fps) = (bps, fps);
-        }
-        if force_keyframe.swap(false, Ordering::Relaxed) {
-            enc.force_intra_frame();
-        }
-        let data = match enc.encode(&frame.yuv) {
-            Ok(bs) => bs.to_vec(),
+        let keyframe = force_keyframe.swap(false, Ordering::Relaxed);
+        let data = match encoders.encode(frame, bps, fps, keyframe) {
+            Ok(data) => data,
             Err(e) => {
                 warn!("encode: {e}");
                 continue;
@@ -309,18 +347,13 @@ fn run_pattern(
     stop: Arc<AtomicBool>,
 ) -> Result<(), String> {
     let (w, h) = (1280u32, 720u32);
-    let mut applied = (quality.bitrate.load(Ordering::Relaxed), quality.fps.load(Ordering::Relaxed).clamp(1, MAX_FPS));
-    let mut enc = make_encoder(applied.0, applied.1)?;
+    let mut encoders = Encoders::new();
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     let mut n = 0u32;
     while !stop.load(Ordering::Relaxed) {
         let frame_start = Instant::now();
-        let target = (quality.bitrate.load(Ordering::Relaxed), quality.fps.load(Ordering::Relaxed).clamp(1, MAX_FPS));
-        if target != applied {
-            apply_rate(&mut enc, target.0, target.1);
-            applied = target;
-        }
-        let interval = Duration::from_micros(1_000_000 / applied.1 as u64);
+        let (bps, fps) = (quality.bitrate.load(Ordering::Relaxed).max(100_000), quality.fps.load(Ordering::Relaxed).clamp(1, MAX_FPS));
+        let interval = Duration::from_micros(1_000_000 / fps as u64);
         for y in 0..h {
             for x in 0..w {
                 let i = ((y * w + x) * 4) as usize;
@@ -338,12 +371,10 @@ fn run_pattern(
             }
         }
         // Time only what a real capture also costs: conversion and encoding.
-        let started = Instant::now();
-        let yuv = YUVBuffer::from_rgb_source(RgbaSliceU8::new(&rgba, (w as usize, h as usize)));
-        if force_keyframe.swap(false, Ordering::Relaxed) {
-            enc.force_intra_frame();
-        }
-        let data = enc.encode(&yuv).map_err(|e| e.to_string())?.to_vec();
+        let started = FrameTimer::start();
+        let frame = Image { width: w, height: h, rgba };
+        let data = encoders.encode(&frame, bps, fps, force_keyframe.swap(false, Ordering::Relaxed))?;
+        rgba = frame.rgba;
         if !data.is_empty() {
             quality.record(data.len(), w * h, started.elapsed());
             let sample = Sample { data: Bytes::from(data), duration: interval, ..Default::default() };
@@ -358,40 +389,141 @@ fn run_pattern(
 }
 
 #[cfg(test)]
-mod bench {
+mod tests {
     use super::*;
 
+    /// A hardware encoder that breaks after its first frame.
+    struct Broken(u32);
+
+    impl VideoEncoder for Broken {
+        fn name(&self) -> &str {
+            "Broken"
+        }
+        fn hardware(&self) -> bool {
+            true
+        }
+        fn encode(&mut self, _: &Image, _: bool) -> Result<Vec<u8>, String> {
+            self.0 += 1;
+            if self.0 > 1 {
+                Err("device lost".into())
+            } else {
+                Ok(vec![0, 0, 0, 1, 0x65])
+            }
+        }
+        fn set_rate(&mut self, _: u32, _: u32) {}
+    }
+
+    #[test]
+    fn hardware_failure_falls_back_to_openh264() {
+        let frame = Image { width: 64, height: 64, rgba: vec![128; 64 * 64 * 4] };
+        let mut e = Encoders {
+            choice: Choice::Auto,
+            active: Some(Active { enc: Box::new(Broken(0)), width: 64, height: 64, bps: 500_000, fps: 30 }),
+        };
+        assert!(!e.encode(&frame, 500_000, 30, false).unwrap().is_empty());
+        let data = e.encode(&frame, 500_000, 30, false).unwrap();
+        assert_eq!(e.active.as_ref().unwrap().enc.name(), "OpenH264");
+        assert_eq!(e.choice, Choice::Software);
+        // The replacement starts with a keyframe (SPS first).
+        assert_eq!(encoder::nal_units(&data)[0][0] & 0x1f, 7);
+    }
+}
+
+#[cfg(test)]
+mod bench {
+    use super::*;
+    use ::openh264::{encoder::Encoder, OpenH264API};
+
+    /// CPU time of this whole process (every thread, including the ones a
+    /// hardware encoder's framework runs in here; not the GPU, not other
+    /// processes).
+    #[cfg(unix)]
+    fn cpu_time() -> Duration {
+        // SAFETY: getrusage fills the struct.
+        let ru = unsafe {
+            let mut ru: libc::rusage = std::mem::zeroed();
+            libc::getrusage(libc::RUSAGE_SELF, &mut ru);
+            ru
+        };
+        let tv = |t: libc::timeval| Duration::from_micros(t.tv_sec as u64 * 1_000_000 + t.tv_usec as u64);
+        tv(ru.ru_utime) + tv(ru.ru_stime)
+    }
+
+    #[cfg(not(unix))]
+    fn cpu_time() -> Duration {
+        Duration::ZERO
+    }
+
+    fn text_like(w: u32, h: u32) -> Vec<u8> {
+        let mut rgba = vec![255u8; (w * h * 4) as usize];
+        // Text-like content: thin dark strokes on white.
+        for (i, px) in rgba.chunks_mut(4).enumerate() {
+            let (x, y) = (i as u32 % w, i as u32 / w);
+            if (x * 7 + y * 13) % 11 == 0 && y % 20 < 14 {
+                px[..3].copy_from_slice(&[30, 30, 30]);
+            }
+        }
+        rgba
+    }
+
+    /// Per-frame cost of each encoder this machine has, on a scrolling
+    /// page: wall time and process CPU time for prepare + encode.
+    ///
     /// cargo test --release -p rf-core media::bench -- --ignored --nocapture
     #[test]
     #[ignore]
     fn frame_cost() {
+        const FRAMES: u32 = 60;
         for (w, h) in [(1920u32, 1080u32), (2560, 1440), (2880, 1800)] {
-            let mut rgba = vec![255u8; (w * h * 4) as usize];
-            // Text-like content: thin dark strokes on white.
-            for (i, px) in rgba.chunks_mut(4).enumerate() {
-                let (x, y) = (i as u32 % w, i as u32 / w);
-                if (x * 7 + y * 13) % 11 == 0 && y % 20 < 14 {
-                    px[..3].copy_from_slice(&[30, 30, 30]);
-                }
-            }
+            let rgba = text_like(w, h);
             let t = Instant::now();
-            let p = prepare(w, h, &rgba).unwrap();
+            let first = prepare(w, h, rgba.clone()).unwrap();
             let prep = t.elapsed();
-            let mut enc = make_encoder(8_000_000, 30).unwrap();
-            let t = Instant::now();
-            let _ = enc.encode(&p.yuv).unwrap().to_vec();
-            let first = t.elapsed();
-            // Scrolling: shift the content a few rows each frame.
-            let mut total = Duration::ZERO;
-            for k in 1..=10 {
-                let shift = (k * 4 * w * 4) as usize;
-                let mut moved = rgba[shift..].to_vec();
-                moved.extend_from_slice(&rgba[..shift]);
+            for choice in [Choice::Software, Choice::Hardware] {
+                let mut enc = match encoder::open(first.width, first.height, 8_000_000, 60, choice) {
+                    Ok(e) => e,
+                    Err(e) => {
+                        println!("{w}x{h} {choice:?}: not available ({e})");
+                        continue;
+                    }
+                };
                 let t = Instant::now();
-                let p = prepare(w, h, &moved).unwrap();
-                let _ = enc.encode(&p.yuv).unwrap().to_vec();
-                total += t.elapsed();
+                let key = enc.encode(&first, true).unwrap();
+                let keyframe = t.elapsed();
+                // Scrolling: shift the content a few rows each frame.
+                let (mut wall, mut cpu, mut bytes) = (Duration::ZERO, Duration::ZERO, 0);
+                for k in 1..=FRAMES {
+                    let shift = ((k % 100) * 4 * w * 4) as usize;
+                    let mut moved = rgba[shift..].to_vec();
+                    moved.extend_from_slice(&rgba[..shift]);
+                    let (t, c) = (Instant::now(), cpu_time());
+                    let p = prepare(w, h, moved).unwrap();
+                    bytes += enc.encode(&p, false).unwrap().len();
+                    wall += t.elapsed();
+                    cpu += cpu_time() - c;
+                }
+                println!(
+                    "{w}x{h} -> {}x{} {}: prepare {prep:.1?}, keyframe {keyframe:.1?} ({} KB), scroll frame avg {:.1?} wall, {:.1?} CPU, {:.1} Mbit/s at 60 fps",
+                    first.width,
+                    first.height,
+                    enc.name(),
+                    key.len() / 1024,
+                    wall / FRAMES,
+                    cpu / FRAMES,
+                    bytes as f64 * 8.0 / 1e6 * 60.0 / FRAMES as f64,
+                );
             }
+        }
+    }
+
+    /// OpenH264 with and without frame skipping, on a page with a photo
+    /// (why skipping is off, see `encoder::openh264::config`).
+    ///
+    /// cargo test --release -p rf-core media::bench -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn openh264_skip() {
+        for (w, h) in [(1920u32, 1080u32), (2560, 1440)] {
             // A page-like picture: lines of "words" and a photo-like block.
             let mut page = vec![255u8; (w * h * 4) as usize];
             for (i, px) in page.chunks_mut(4).enumerate() {
@@ -407,15 +539,9 @@ mod bench {
                 }
             }
             for (label, skip, qp) in [("skip", true, None), ("no skip", false, None), ("no skip, qp<=42", false, Some(42u8))] {
-                let mut cfg = EncoderConfig::new()
-                    .bitrate(BitRate::from_bps(4_000_000))
-                    .max_frame_rate(FrameRate::from_hz(60.0))
-                    .rate_control_mode(RateControlMode::Bitrate)
-                    .usage_type(UsageType::ScreenContentRealTime)
-                    .profile(Profile::Baseline)
-                    .skip_frames(skip);
+                let mut cfg = encoder::openh264_config(4_000_000, 60).skip_frames(skip);
                 if let Some(q) = qp {
-                    cfg = cfg.qp(openh264::encoder::QpRange::new(0, q));
+                    cfg = cfg.qp(::openh264::encoder::QpRange::new(0, q));
                 }
                 let mut enc = Encoder::with_api_config(OpenH264API::from_source(), cfg).unwrap();
                 let (mut sent, mut bytes, mut biggest) = (0, 0, 0);
@@ -423,8 +549,12 @@ mod bench {
                     let shift = ((k % 50) * 6 * w * 4) as usize;
                     let mut moved = page[shift..].to_vec();
                     moved.extend_from_slice(&page[..shift]);
-                    let p = prepare(w, h, &moved).unwrap();
-                    let d = enc.encode_at(&p.yuv, openh264::Timestamp::from_millis(k as u64 * 16)).unwrap().to_vec();
+                    let p = prepare(w, h, moved).unwrap();
+                    let yuv = ::openh264::formats::YUVBuffer::from_rgba8_source(::openh264::formats::RgbaSliceU8::new(
+                        &p.rgba,
+                        (p.width as usize, p.height as usize),
+                    ));
+                    let d = enc.encode_at(&yuv, ::openh264::Timestamp::from_millis(k as u64 * 16)).unwrap().to_vec();
                     if !d.is_empty() {
                         sent += 1;
                         bytes += d.len();
@@ -433,7 +563,6 @@ mod bench {
                 }
                 println!("{w}x{h} {label}: {sent}/60 frames, {} KB in 1 s ({:.1} Mbit/s), biggest {} KB", bytes / 1024, bytes as f64 * 8.0 / 1e6, biggest / 1024);
             }
-            println!("{w}x{h}: prepare {prep:?}, keyframe {first:?}, scroll frame avg {:?}", total / 10);
         }
     }
 }

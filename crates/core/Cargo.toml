@@ -12,6 +12,7 @@ bytes = "1.12.2"
 dirs = { version = "6", optional = true }
 enigo = { version = "0.6", optional = true }
 futures-util = "0.3.34"
+libc = "0.2"
 openh264 = { version = "0.9", optional = true }
 opus = { version = "0.4", optional = true }
 openh264-sys2 = { version = "0.9", optional = true }
@@ -29,14 +30,26 @@ xcap = { version = "0.9", optional = true }
 default = ["host"]
 # The host role: screen capture, H.264 encoding, input injection, sound,
 # clipboard sync and file transfer.
-host = ["dep:arboard", "dep:cpal", "dep:dirs", "dep:enigo", "dep:openh264", "dep:openh264-sys2", "dep:opus", "dep:screencapturekit", "dep:xcap"]
+host = ["dep:arboard", "dep:core-foundation", "dep:core-foundation-sys", "dep:cpal", "dep:dirs", "dep:enigo", "dep:openh264", "dep:openh264-sys2", "dep:opus", "dep:screencapturekit", "dep:windows", "dep:xcap"]
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# VideoToolbox hardware encoder (encoder/videotoolbox.rs).
+core-foundation = { version = "0.10", optional = true }
+core-foundation-sys = { version = "0.8", optional = true }
 screencapturekit = { version = "12", features = ["macos_13_0"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 cpal = { version = "0.18", optional = true }
 windows-sys = { version = "0.59", features = ["Win32_UI_Input_KeyboardAndMouse"] }
+# Media Foundation hardware encoder (encoder/mediafoundation.rs).
+windows = { version = "0.62", optional = true, features = [
+    "Win32_Foundation",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Ole",
+    "Win32_System_Variant",
+] }
 
 [[example]]
 name = "host"
