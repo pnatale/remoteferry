@@ -58,7 +58,7 @@ cp .env.example .env        # set RF_DOMAIN and RF_TURN_SECRET (openssl rand -he
 docker compose up -d
 ```
 
-Open these ports: TCP 80, 443 (WebSocket over TLS), TCP+UDP 3478 (STUN/TURN) and UDP 49160-49200 (TURN relay).
+Open these ports: TCP 80, 443 (WebSocket over TLS), TCP+UDP 3478 (STUN/TURN) and UDP 49160-49999 (TURN relay).
 
 Then in the app go to **Settings → Server** and enter `wss://your-domain/ws`, or build the app with your server baked in:
 

@@ -47,7 +47,7 @@ services:
       - --static-auth-secret=${RF_TURN_SECRET}
       - --listening-port=3478
       - --min-port=49160
-      - --max-port=49200
+      - --max-port=49999
       - --no-cli
       - --no-multicast-peers
       - --denied-peer-ip=10.0.0.0-10.255.255.255
