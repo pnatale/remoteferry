@@ -4610,6 +4610,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rf-android"
+version = "0.1.8"
+dependencies = [
+ "jni 0.21.1",
+ "rf-mobile",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "rf-core"
 version = "0.1.8"
 dependencies = [
