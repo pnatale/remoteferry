@@ -4615,10 +4615,13 @@ version = "0.1.8"
 dependencies = [
  "arboard",
  "bytes",
+ "core-foundation",
+ "core-foundation-sys",
  "cpal",
  "dirs 6.0.0",
  "enigo",
  "futures-util",
+ "libc",
  "openh264",
  "openh264-sys2",
  "opus",
@@ -4632,6 +4635,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "webrtc",
+ "windows 0.62.2",
  "windows-sys 0.59.0",
  "xcap",
 ]

@@ -12,6 +12,8 @@
 mod audio;
 #[cfg(feature = "host")]
 mod clipboard;
+#[cfg(feature = "host")]
+mod encoder;
 mod engine;
 #[cfg(feature = "host")]
 mod files;
