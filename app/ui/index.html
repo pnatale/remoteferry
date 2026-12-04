@@ -128,6 +128,19 @@
     </form>
   </div>
 
+  <!-- New version -->
+  <div class="overlay" id="update-modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="update-title" aria-describedby="update-text">
+      <h3 id="update-title"></h3>
+      <p id="update-text"></p>
+      <div class="actions">
+        <button type="button" class="btn secondary" id="update-later" data-i18n="update.later" style="margin-right:auto"></button>
+        <button type="button" class="btn secondary" id="update-notes" data-i18n="notices.whats_new"></button>
+        <button type="button" class="btn" id="update-go" data-i18n="update.install"></button>
+      </div>
+    </div>
+  </div>
+
   <!-- Notifications -->
   <div class="panel" id="notices" hidden>
     <header>

@@ -158,6 +158,7 @@ function render() {
   }
 
   renderStatus();
+  maybePromptUpdate();
 
   // Settings.
   $("lang-select").value = s.language;
@@ -660,6 +661,7 @@ async function fetchNotices(force = false) {
         const v = String(rel.tag_name || "").replace(/^v/, "");
         update = v && newerVersion(v, state.version) ? { version: v, url: rel.html_url } : null;
         renderStatus();
+        maybePromptUpdate();
       }
     } catch {}
   }
@@ -737,6 +739,90 @@ $("close-notices").onclick = () => {
   $("notices").hidden = true;
   renderNotices();
 };
+
+// ---- new version: a popup, at most once a day per version ----
+const PROMPT_KEY = "rf-update-prompt";
+const DAY = 24 * 3600_000;
+let updateReturnFocus = null;
+
+/** { version, shown, notified }: when the popup and the system notification were last shown. */
+function promptLog() {
+  try {
+    return JSON.parse(localStorage.getItem(PROMPT_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+function savePromptLog(log) {
+  try {
+    localStorage.setItem(PROMPT_KEY, JSON.stringify(log));
+  } catch {}
+}
+/** Called after every refresh: shows the popup when nothing more important is going on. */
+function maybePromptUpdate() {
+  if (!state || !update) return;
+  // Never in the middle of a session (controlled or controlling): wait for it to end.
+  if (state.host_sessions.length || state.viewer_sessions) {
+    if (!$("update-modal").hidden) {
+      // A session started while it was open: show it again when the session ends.
+      closeUpdatePrompt();
+      const log = promptLog();
+      if (log.version === update.version) savePromptLog({ ...log, shown: 0 });
+    }
+    return;
+  }
+  if (!$("update-modal").hidden) return;
+  const now = Date.now();
+  let log = promptLog();
+  if (log.version !== update.version) log = { version: update.version };
+  if (now - (log.shown || 0) < DAY) return;
+  if (!state.main_visible) {
+    // In the tray: a system notification now, the popup when the window opens.
+    if (now - (log.notified || 0) < DAY) return;
+    log.notified = now;
+    savePromptLog(log);
+    invoke("notify", {
+      title: t("notices.update_title", { v: update.version }),
+      body: t("update.notify_body", { current: state.version }),
+    }).catch(() => {});
+    return;
+  }
+  // Not over the welcome screen or a dialog the user is filling in.
+  if (state.first_run || !$("welcome").hidden || !$("pw-modal").hidden || !$("contact-modal").hidden) return;
+  log.shown = now;
+  savePromptLog(log);
+  $("update-title").textContent = t("notices.update_title", { v: update.version });
+  $("update-text").textContent = t("notices.update_text", { current: state.version });
+  updateReturnFocus = document.activeElement;
+  $("update-modal").hidden = false;
+  $("update-go").focus();
+}
+function closeUpdatePrompt() {
+  $("update-modal").hidden = true;
+  updateReturnFocus?.focus?.();
+  updateReturnFocus = null;
+}
+$("update-go").onclick = () => {
+  invoke("open_external", { url: "https://remoteferry.com/" });
+  closeUpdatePrompt();
+};
+$("update-notes").onclick = () => update && invoke("open_external", { url: update.url });
+// "Later": the popup comes back in 24 hours (the time it was shown is already saved).
+$("update-later").onclick = closeUpdatePrompt;
+$("update-modal").addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    closeUpdatePrompt();
+  } else if (e.key === "Tab") {
+    // Keep the focus inside the dialog.
+    const b = [...$("update-modal").querySelectorAll("button")];
+    const i = b.indexOf(document.activeElement);
+    const next = e.shiftKey ? (i <= 0 ? b.length - 1 : i - 1) : (i + 1) % b.length;
+    e.preventDefault();
+    b[next].focus();
+  }
+});
+
 setInterval(() => fetchNotices(true), 15 * 60_000);
 window.addEventListener("focus", () => fetchNotices());
 

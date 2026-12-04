@@ -103,6 +103,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 14px 0; }
 .overlay[hidden] { display: none; }
 .modal { background: var(--card); border-radius: 16px; padding: 20px; width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 12px; }
 .modal h3 { margin: 0; font-size: 17px; }
+.modal p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
 .modal .actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 .panel { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; z-index: 5; }

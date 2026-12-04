@@ -18,6 +18,7 @@ use tauri::{
     AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
 #[derive(Clone, Serialize)]
@@ -78,6 +79,10 @@ struct StateView {
     version: String,
     /// Public notices of the connected server (shown in the bell).
     notices_url: Option<String>,
+    /// Viewer windows open on this computer (sessions controlling another one).
+    viewer_sessions: usize,
+    /// False while the app sits in the tray / menu bar.
+    main_visible: bool,
 }
 
 /// Passwords that are long enough but trivial to guess: only digits, or
@@ -127,6 +132,8 @@ fn get_state(app: AppHandle, state: State<AppState>) -> StateView {
         host_sessions: state.host_sessions.lock().unwrap().clone(),
         version: env!("CARGO_PKG_VERSION").into(),
         notices_url: notices_url(&store.server_url()),
+        viewer_sessions: app.webview_windows().keys().filter(|l| l.starts_with("viewer-")).count(),
+        main_visible: app.get_webview_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(false),
     }
 }
 
@@ -396,6 +403,13 @@ fn reveal_file(app: AppHandle, path: String) -> Result<(), String> {
     app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
 
+/// A system notification, for news the user should see while the app is in
+/// the tray (a new version).
+#[tauri::command]
+fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn request_permissions() {
     permissions::request();
@@ -611,6 +625,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -714,6 +729,7 @@ fn main() {
             delete_contact,
             forget_recent,
             open_external,
+            notify,
             presence,
             host_chat,
             quit
