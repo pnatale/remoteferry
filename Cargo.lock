@@ -4555,7 +4555,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "remoteferry"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -4611,7 +4611,7 @@ dependencies = [
 
 [[package]]
 name = "rf-core"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "arboard",
  "bytes",
@@ -4642,7 +4642,7 @@ dependencies = [
 
 [[package]]
 name = "rf-mobile"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "bytes",
  "rf-core",
@@ -4657,7 +4657,7 @@ dependencies = [
 
 [[package]]
 name = "rf-proto"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -4675,7 +4675,7 @@ dependencies = [
 
 [[package]]
 name = "rf-server"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "axum",
  "base64 0.22.1",
