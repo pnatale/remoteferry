@@ -1,0 +1,17 @@
+[package]
+name = "rf-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "RemoteFerry viewer core for Android: JNI bindings over rf-mobile"
+publish = false
+
+[lib]
+name = "rf_android"
+crate-type = ["cdylib"]
+
+[dependencies]
+rf-mobile = { path = "../mobile" }
+jni = "0.21.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

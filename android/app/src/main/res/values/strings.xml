@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">RemoteFerry</string>
+
+    <!-- Home -->
+    <string name="settings">Settings</string>
+    <string name="status_online">Online · ready</string>
+    <string name="status_offline">Offline · retrying…</string>
+    <string name="status_connecting">Connecting to the server…</string>
+    <string name="control_remote">Control a remote device</string>
+    <string name="partner_id">Partner ID</string>
+    <string name="connect">Connect</string>
+    <string name="connecting">Connecting…</string>
+    <string name="controls">Controls</string>
+    <string name="mode_trackpad">Trackpad</string>
+    <string name="mode_direct">Direct touch</string>
+    <string name="tip_hardware">A mouse, trackpad or keyboard connected to the tablet works too</string>
+    <string name="review_gestures">Review the gestures</string>
+    <string name="recent">Recent</string>
+    <string name="address_book">Address book</string>
+    <string name="add">+ Add</string>
+    <string name="search_hint">Search by name or ID</string>
+    <string name="no_results">No results.</string>
+    <string name="empty_recent">The devices you connect to will appear here.</string>
+    <string name="empty_book">Add the devices you use often, or tap the star in Recent.</string>
+    <string name="connect_to">Connect to %1$s</string>
+    <string name="more_actions">More actions</string>
+    <string name="online">Online</string>
+    <string name="offline">Offline</string>
+    <string name="favorite">Add to favorites</string>
+    <string name="unfavorite">Remove from favorites</string>
+    <string name="rename">Rename</string>
+    <string name="delete">Delete</string>
+    <string name="name">Name</string>
+    <string name="name_optional">Name (optional)</string>
+    <string name="add_to_book">Add to address book</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+    <string name="e2e">End-to-end encrypted connections</string>
+    <plurals name="connections">
+        <item quantity="one">%d connection</item>
+        <item quantity="other">%d connections</item>
+    </plurals>
+
+    <!-- Password -->
+    <string name="password_for">Password for %1$s</string>
+    <string name="password_help">Enter the one-time password shown on the partner\'s computer, or the password for unattended access.</string>
+    <string name="password">Password</string>
+    <string name="show_password">Show password</string>
+    <string name="hide_password">Hide password</string>
+    <string name="remember_password">Remember the password</string>
+    <string name="remember_password_detail">Encrypted and kept on this device only</string>
+
+    <!-- Errors -->
+    <string name="error_id_digits">The ID must have 9 digits.</string>
+    <string name="error_id_invalid">Invalid ID.</string>
+    <string name="fail_wrong_password">Wrong password.</string>
+    <string name="fail_too_many_attempts">Too many attempts. Try again later.</string>
+    <string name="fail_too_many_attempts_in">Too many attempts. Try again in %1$s.</string>
+    <string name="fail_busy">The device already has a session in progress.</string>
+    <string name="fail_rejected">The partner declined the connection.</string>
+    <string name="fail_offline">The device is not online.</string>
+    <string name="fail_rate_limited">Too many requests. Try again shortly.</string>
+    <string name="fail_timeout">The device is not responding.</string>
+    <string name="fail_webrtc">Could not start the video. Try again.</string>
+    <string name="fail_version">Incompatible versions: update RemoteFerry on the computer.</string>
+    <string name="fail_generic">Connection failed.</string>
+    <plurals name="seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+    <plurals name="minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <string name="alert_closed_by_host">The partner closed the session.</string>
+    <string name="alert_connection_lost">Connection lost.</string>
+
+    <!-- Session -->
+    <string name="connecting_to">Connecting to %1$s…</string>
+    <string name="show_toolbar">Show the toolbar</string>
+    <string name="collapse_toolbar">Collapse the toolbar</string>
+    <string name="keyboard">Keyboard</string>
+    <string name="special_keys">Special keys</string>
+    <string name="monitor_of">Monitor %1$d of %2$d</string>
+    <string name="view_menu">View: pointer, edges and clipboard</string>
+    <string name="show_pointer">Show the pointer</string>
+    <string name="fill_screen">Fill the screen</string>
+    <string name="reset_zoom">Reset zoom</string>
+    <string name="refresh_image">Refresh the image</string>
+    <string name="clipboard">Clipboard</string>
+    <string name="shared_clipboard">Shared clipboard</string>
+    <string name="send_clipboard">Send my clipboard</string>
+    <string name="chat">Chat</string>
+    <string name="chat_unread">Chat, %1$d unread messages</string>
+    <string name="quality_auto">Automatic</string>
+    <string name="quality_speed">Speed</string>
+    <string name="quality_smooth">Smoothness</string>
+    <string name="quality_is">Quality: %1$s</string>
+    <string name="close_session">Close the session</string>
+    <string name="close_session_q">Close the session with %1$s?</string>
+    <string name="arrow_left">Left arrow</string>
+    <string name="arrow_up">Up arrow</string>
+    <string name="arrow_down">Down arrow</string>
+    <string name="arrow_right">Right arrow</string>
+    <string name="ctrl_alt_del">Ctrl+Alt+Del</string>
+    <string name="key_delete">Del</string>
+    <string name="key_end">End</string>
+    <string name="key_page_up">PgUp</string>
+    <string name="key_page_down">PgDn</string>
+    <string name="warn_screen_permission">The remote computer is missing the screen recording permission.</string>
+    <string name="warn_input_permission">The remote computer is missing the accessibility permission: mouse and keyboard do not work.</string>
+    <string name="warn_capture_failed">The remote computer cannot capture the screen.</string>
+    <string name="toast_clip_received">Text copied from the remote computer</string>
+    <string name="toast_clip_empty">There is no text on the clipboard to send</string>
+    <string name="toast_clip_too_long">The text on the clipboard is too long (max 48 KB)</string>
+    <string name="toast_clip_sent">Clipboard sent: paste with Ctrl+V</string>
+    <string name="toast_clip_sent_mac">Clipboard sent: paste with Cmd+V</string>
+
+    <!-- Chat -->
+    <string name="chat_with">Chat with %1$s</string>
+    <string name="chat_empty">Write a message to the person at %1$s.</string>
+    <string name="chat_you">You: %1$s</string>
+    <string name="message">Message</string>
+    <string name="send">Send</string>
+
+    <!-- Gestures -->
+    <string name="how_to">HOW IT WORKS</string>
+    <string name="gestures_title_trackpad">The screen becomes a trackpad</string>
+    <string name="gestures_title_direct">Tap where you want to click</string>
+    <string name="gestures_intro_trackpad">Move the remote computer\'s pointer as on a laptop: your finger does not need to be over what you want to click.</string>
+    <string name="gestures_intro_direct">The pointer goes where you touch: handy on tablets and with small remote screens.</string>
+    <string name="g_tap">Tap</string>
+    <string name="g_tap_detail">Left click · tap twice to double-click</string>
+    <string name="g_hold">Touch and hold</string>
+    <string name="g_hold_detail">Right click</string>
+    <string name="g_two">Two fingers up or down</string>
+    <string name="g_two_detail">Scroll the page · two-finger tap = right click</string>
+    <string name="g_pinch">Pinch</string>
+    <string name="g_pinch_detail">Zoom the remote screen in and out</string>
+    <string name="g_drag">Drag with one finger</string>
+    <string name="g_drag_detail">Move the pointer · tap and drag to select</string>
+    <string name="g_drag_direct">Drag</string>
+    <string name="g_drag_direct_detail">Hold the left button and drag</string>
+    <string name="got_it">Got it</string>
+    <string name="gestures_later">You can review them and change the mode in Settings.</string>
+
+    <!-- Settings -->
+    <string name="back">Back</string>
+    <string name="session">Session</string>
+    <string name="touch_controls">Touch controls</string>
+    <string name="server">Server</string>
+    <string name="server_help">Leave empty for the public server. Takes effect the next time the app starts.</string>
+    <string name="version">Version</string>
+    <string name="privacy_policy">Privacy policy</string>
+</resources>

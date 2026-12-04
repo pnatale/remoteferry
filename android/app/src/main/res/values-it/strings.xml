@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home -->
+    <string name="settings">Impostazioni</string>
+    <string name="status_online">Online · pronto</string>
+    <string name="status_offline">Offline · nuovo tentativo…</string>
+    <string name="status_connecting">Connessione al server…</string>
+    <string name="control_remote">Controlla un dispositivo remoto</string>
+    <string name="partner_id">ID del partner</string>
+    <string name="connect">Connetti</string>
+    <string name="connecting">Connessione…</string>
+    <string name="controls">Comandi</string>
+    <string name="mode_trackpad">Trackpad</string>
+    <string name="mode_direct">Tocco diretto</string>
+    <string name="tip_hardware">Funzionano anche mouse, trackpad e tastiera collegati al tablet</string>
+    <string name="review_gestures">Rivedi i gesti</string>
+    <string name="recent">Recenti</string>
+    <string name="address_book">Rubrica</string>
+    <string name="add">+ Aggiungi</string>
+    <string name="search_hint">Cerca per nome o ID</string>
+    <string name="no_results">Nessun risultato.</string>
+    <string name="empty_recent">Qui compariranno i dispositivi a cui ti colleghi.</string>
+    <string name="empty_book">Aggiungi i dispositivi che usi spesso, o tocca la stella in Recenti.</string>
+    <string name="connect_to">Connetti a %1$s</string>
+    <string name="more_actions">Altre azioni</string>
+    <string name="online">Online</string>
+    <string name="offline">Offline</string>
+    <string name="favorite">Aggiungi ai preferiti</string>
+    <string name="unfavorite">Togli dai preferiti</string>
+    <string name="rename">Rinomina</string>
+    <string name="delete">Elimina</string>
+    <string name="name">Nome</string>
+    <string name="name_optional">Nome (facoltativo)</string>
+    <string name="add_to_book">Aggiungi alla rubrica</string>
+    <string name="save">Salva</string>
+    <string name="cancel">Annulla</string>
+    <string name="ok">OK</string>
+    <string name="e2e">Connessioni cifrate end-to-end</string>
+    <plurals name="connections">
+        <item quantity="one">%d connessione</item>
+        <item quantity="other">%d connessioni</item>
+    </plurals>
+
+    <!-- Password -->
+    <string name="password_for">Password per %1$s</string>
+    <string name="password_help">Inserisci la password monouso mostrata sul computer del partner, o la password per l\'accesso non presidiato.</string>
+    <string name="password">Password</string>
+    <string name="show_password">Mostra password</string>
+    <string name="hide_password">Nascondi password</string>
+    <string name="remember_password">Ricorda la password</string>
+    <string name="remember_password_detail">Cifrata e salvata solo su questo dispositivo</string>
+
+    <!-- Errors -->
+    <string name="error_id_digits">L\'ID deve avere 9 cifre.</string>
+    <string name="error_id_invalid">ID non valido.</string>
+    <string name="fail_wrong_password">Password errata.</string>
+    <string name="fail_too_many_attempts">Troppi tentativi. Riprova più tardi.</string>
+    <string name="fail_too_many_attempts_in">Troppi tentativi. Riprova tra %1$s.</string>
+    <string name="fail_busy">Il dispositivo ha già una sessione in corso.</string>
+    <string name="fail_rejected">Il partner ha rifiutato la connessione.</string>
+    <string name="fail_offline">Il dispositivo non è online.</string>
+    <string name="fail_rate_limited">Troppe richieste. Riprova tra poco.</string>
+    <string name="fail_timeout">Il dispositivo non risponde.</string>
+    <string name="fail_webrtc">Impossibile avviare il video. Riprova.</string>
+    <string name="fail_version">Versioni incompatibili: aggiorna RemoteFerry sul computer.</string>
+    <string name="fail_generic">Connessione non riuscita.</string>
+    <plurals name="seconds">
+        <item quantity="one">%d secondo</item>
+        <item quantity="other">%d secondi</item>
+    </plurals>
+    <plurals name="minutes">
+        <item quantity="one">%d minuto</item>
+        <item quantity="other">%d minuti</item>
+    </plurals>
+    <string name="alert_closed_by_host">Il partner ha chiuso la sessione.</string>
+    <string name="alert_connection_lost">Connessione persa.</string>
+
+    <!-- Session -->
+    <string name="connecting_to">Connessione a %1$s…</string>
+    <string name="show_toolbar">Mostra la barra dei comandi</string>
+    <string name="collapse_toolbar">Riduci la barra</string>
+    <string name="keyboard">Tastiera</string>
+    <string name="special_keys">Tasti speciali</string>
+    <string name="monitor_of">Monitor %1$d di %2$d</string>
+    <string name="view_menu">Vista: puntatore, bordi e appunti</string>
+    <string name="show_pointer">Mostra il puntatore</string>
+    <string name="fill_screen">Riempi lo schermo</string>
+    <string name="reset_zoom">Ripristina lo zoom</string>
+    <string name="refresh_image">Aggiorna l\'immagine</string>
+    <string name="clipboard">Appunti</string>
+    <string name="shared_clipboard">Appunti condivisi</string>
+    <string name="send_clipboard">Invia i miei appunti</string>
+    <string name="chat">Chat</string>
+    <string name="chat_unread">Chat, %1$d messaggi non letti</string>
+    <string name="quality_auto">Automatica</string>
+    <string name="quality_speed">Velocità</string>
+    <string name="quality_smooth">Fluidità</string>
+    <string name="quality_is">Qualità: %1$s</string>
+    <string name="close_session">Chiudi la sessione</string>
+    <string name="close_session_q">Chiudere la sessione con %1$s?</string>
+    <string name="arrow_left">Freccia sinistra</string>
+    <string name="arrow_up">Freccia su</string>
+    <string name="arrow_down">Freccia giù</string>
+    <string name="arrow_right">Freccia destra</string>
+    <string name="ctrl_alt_del">Ctrl+Alt+Canc</string>
+    <string name="key_delete">Canc</string>
+    <string name="key_end">Fine</string>
+    <string name="key_page_up">Pag ↑</string>
+    <string name="key_page_down">Pag ↓</string>
+    <string name="warn_screen_permission">Sul computer remoto manca il permesso di registrazione dello schermo.</string>
+    <string name="warn_input_permission">Sul computer remoto manca il permesso di accessibilità: mouse e tastiera non funzionano.</string>
+    <string name="warn_capture_failed">Il computer remoto non riesce a catturare lo schermo.</string>
+    <string name="toast_clip_received">Testo copiato dal computer remoto</string>
+    <string name="toast_clip_empty">Negli appunti non c\'è testo da inviare</string>
+    <string name="toast_clip_too_long">Il testo negli appunti è troppo lungo (max 48 KB)</string>
+    <string name="toast_clip_sent">Appunti inviati: incolla con Ctrl+V</string>
+    <string name="toast_clip_sent_mac">Appunti inviati: incolla con Cmd+V</string>
+
+    <!-- Chat -->
+    <string name="chat_with">Chat con %1$s</string>
+    <string name="chat_empty">Scrivi un messaggio a chi è davanti a %1$s.</string>
+    <string name="chat_you">Tu: %1$s</string>
+    <string name="message">Messaggio</string>
+    <string name="send">Invia</string>
+
+    <!-- Gestures -->
+    <string name="how_to">COME SI USA</string>
+    <string name="gestures_title_trackpad">Lo schermo diventa un trackpad</string>
+    <string name="gestures_title_direct">Tocca dove vuoi cliccare</string>
+    <string name="gestures_intro_trackpad">Muovi il puntatore del computer remoto come su un portatile: il dito non deve stare sopra ciò che vuoi cliccare.</string>
+    <string name="gestures_intro_direct">Il puntatore va dove tocchi: comodo su tablet e con schermi remoti piccoli.</string>
+    <string name="g_tap">Tocca</string>
+    <string name="g_tap_detail">Clic sinistro · doppio tocco per il doppio clic</string>
+    <string name="g_hold">Tieni premuto</string>
+    <string name="g_hold_detail">Clic destro</string>
+    <string name="g_two">Due dita in su o in giù</string>
+    <string name="g_two_detail">Scorri la pagina · tocco con due dita = clic destro</string>
+    <string name="g_pinch">Pizzica</string>
+    <string name="g_pinch_detail">Ingrandisci e rimpicciolisci lo schermo remoto</string>
+    <string name="g_drag">Trascina con un dito</string>
+    <string name="g_drag_detail">Sposta il puntatore · tocca e trascina per selezionare</string>
+    <string name="g_drag_direct">Trascina</string>
+    <string name="g_drag_direct_detail">Tieni premuto il tasto sinistro e trascina</string>
+    <string name="got_it">Ho capito</string>
+    <string name="gestures_later">Puoi rivederli e cambiare modalità in Impostazioni.</string>
+
+    <!-- Settings -->
+    <string name="back">Indietro</string>
+    <string name="session">Sessione</string>
+    <string name="touch_controls">Comandi touch</string>
+    <string name="server">Server</string>
+    <string name="server_help">Lascia vuoto per il server pubblico. Vale dal prossimo avvio dell\'app.</string>
+    <string name="version">Versione</string>
+    <string name="privacy_policy">Informativa sulla privacy</string>
+</resources>
